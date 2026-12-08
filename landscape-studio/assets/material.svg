@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs><radialGradient id="g" cx="32%" cy="25%"><stop stop-color="#e7fff5"/><stop offset="0.36" stop-color="#58c6b4"/><stop offset="1" stop-color="#194956"/></radialGradient></defs>
+  <rect x="12" y="6" width="104" height="116" rx="12" fill="#d5ded2" stroke="#344b45" stroke-width="4"/>
+  <circle cx="64" cy="53" r="32" fill="url(#g)" stroke="#344b45" stroke-width="3"/>
+  <text x="64" y="106" text-anchor="middle" font-family="sans-serif" font-size="20" font-weight="bold" fill="#344b45">MAT</text>
+</svg>

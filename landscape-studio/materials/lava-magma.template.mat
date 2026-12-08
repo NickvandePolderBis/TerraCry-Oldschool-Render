@@ -1,0 +1,38 @@
+{
+  "format": "landscape-studio-material",
+  "version": 1,
+  "color": [
+    0.12,
+    0.025,
+    0.01
+  ],
+  "material": {
+    "ambient": 0.85,
+    "ambient_color": null,
+    "diffuse": 0.4,
+    "specular": 0.3,
+    "specular_color": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "shininess": 32.0,
+    "metallicity": 0.0,
+    "reflection": 0.0,
+    "transparency": 0.0,
+    "transparent_color": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "refraction": 1.5,
+    "pattern": "Marble",
+    "pattern_color": [
+      1.0,
+      0.36,
+      0.01
+    ],
+    "pattern_scale": 3.0,
+    "bump": 0.5
+  }
+}

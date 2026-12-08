@@ -1,0 +1,15 @@
+# macOS and Windows filesystem metadata
+.DS_Store
+Thumbs.db
+
+# Rust build output
+/target/
+
+# Editor temporary files
+*.swp
+*.swo
+*~
+
+# Local reference material
+CB 5 Original Reference
+AGENTS.md

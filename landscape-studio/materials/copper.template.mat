@@ -1,0 +1,39 @@
+{
+  "format": "landscape-studio-material",
+  "version": 1,
+  "color": [
+    0.9435687,
+    0.59854275,
+    0.45067465
+  ],
+  "material": {
+    "ambient": 0.35,
+    "ambient_color": null,
+    "diffuse": 0.65,
+    "specular": 0.8,
+    "specular_color": [
+      1.0,
+      0.6499998,
+      0.45
+    ],
+    "shininess": 75.0,
+    "metallicity": 1.0,
+    "reflection": 0.7,
+    "transparency": 0.0,
+    "transparent_color": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "refraction": 1.5,
+    "pattern": "Solid",
+    "pattern_color": [
+      0.85,
+      0.85,
+      0.85
+    ],
+    "pattern_scale": 2.0,
+    "scale_with_object": true,
+    "bump": 0.0
+  }
+}
