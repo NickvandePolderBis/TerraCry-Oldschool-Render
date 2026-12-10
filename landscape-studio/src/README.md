@@ -181,6 +181,18 @@ Torus appears before Cusgon in `Shape::ALL`. Its object-space major radius is
 matching wireframe. Scaling, rotation, materials, picking and saving use the
 existing object pipeline. No dependencies added.
 
+Image-textured objects use the Object Material diffuse color control as a
+texture tint. White preserves the original image, while other colors multiply
+its pixels before lighting; removing the image restores the solid diffuse color.
+Terrain and water image materials use the same tint. Existing scenes and
+materials default to white, and roughness maps continue to control shininess.
+
+The selected torus also offers **Square profile** in its object controls. This
+replaces the round tube with a flat-topped annular wall (inner radius 0.4,
+outer radius 1.0, half-height 0.3); vertical scaling makes wells or towers.
+The renderer and viewport share these dimensions, and older scenes default to
+the original round profile. Cusgon remains a solid adjustable-sided platform.
+
 Terrain optimizations retained from earlier template work: flat unsculpted terrain uses
 an analytic plane intersection and bypasses height tiles. Signed-distance
 primitives march only within their conservative local bounding sphere. These

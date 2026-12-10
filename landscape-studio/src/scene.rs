@@ -423,6 +423,9 @@ pub struct Object {
     pub terrain: Option<TerrainRecipe>,
     #[serde(default = "default_cusgon_sides")]
     pub cusgon_sides: u8,
+    /// Replace the torus's round tube with a rectangular, hollow-well profile.
+    #[serde(default)]
+    pub torus_square_profile: bool,
     pub visible: bool,
     pub position: [f32; 3],
     pub scale: [f32; 3],
@@ -438,6 +441,8 @@ pub struct Object {
 pub struct ObjectMaterial {
     /// Embedded image color map; absent in legacy documents.
     pub image: Option<crate::image_material::ImageMaterial>,
+    /// Multiplies the image color without changing its detail; white is neutral.
+    pub image_tint: [f32; 3],
     pub mapping: crate::image_material::Mapping,
     pub normal_map: Option<crate::image_material::ImageMaterial>,
     pub roughness_map: Option<crate::image_material::ImageMaterial>,
@@ -471,6 +476,7 @@ impl Default for ObjectMaterial {
     fn default() -> Self {
         Self {
             image: None,
+            image_tint: [1.0; 3],
             mapping: crate::image_material::Mapping::Planar,
             normal_map: None,
             roughness_map: None,
@@ -509,6 +515,7 @@ impl Object {
             shape,
             terrain: (shape == Shape::Terrain).then(TerrainRecipe::default),
             cusgon_sides: default_cusgon_sides(),
+            torus_square_profile: false,
             visible: true,
             position,
             scale: if shape == Shape::RectangularPrism {

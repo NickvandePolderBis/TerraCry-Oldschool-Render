@@ -28,6 +28,39 @@ fn ambient_sphere(position: [f32; 3], color: [f32; 3]) -> Object {
 }
 
 #[test]
+fn image_texture_tint_and_material_ambience_affect_rendered_objects() {
+    let mut scene = empty_scene();
+    let mut object = ambient_sphere([0.0; 3], [0.2, 0.3, 0.4]);
+    object.material.image = Some(crate::image_material::ImageMaterial {
+        width: 1,
+        height: 1,
+        pixels: vec![128, 200, 255],
+    });
+    scene.objects.push(object);
+    let render = |scene: &Scene| {
+        Renderer::new(scene, false)
+            .trace(Vec3(0.0, 0.0, -5.0), Vec3(0.0, 0.0, 1.0), 0, 64)
+            .components()
+    };
+    let original = render(&scene);
+    assert!((original[0] - 128.0 / 255.0).abs() < 0.001);
+    scene.objects[0].material.image_tint = [1.0, 0.25, 0.0];
+    let tinted = render(&scene);
+    assert!((tinted[0] - original[0]).abs() < 0.001);
+    assert!((tinted[1] - original[1] * 0.25).abs() < 0.001);
+    assert!(tinted[2] < 0.001);
+    scene.objects[0].material.ambient = 0.5;
+    assert!((render(&scene)[0] - tinted[0] * 0.5).abs() < 0.001);
+
+    let material = &scene.objects[0].material;
+    let serialized = serde_json::to_value(material).unwrap();
+    assert_eq!(serde_json::from_value::<ObjectMaterial>(serialized.clone()).unwrap(), *material);
+    let mut legacy = serialized;
+    legacy.as_object_mut().unwrap().remove("image_tint");
+    assert_eq!(serde_json::from_value::<ObjectMaterial>(legacy).unwrap().image_tint, [1.0; 3]);
+}
+
+#[test]
 fn cloud_seed_changes_the_pattern_reproducibly() {
     let mut scene = empty_scene();
     scene.sky.clouds = 0.6;
@@ -215,6 +248,7 @@ fn new_shapes_intersect_and_cusgon_sides_change_geometry() {
         let hit = object_hit(
             shape,
             object.cusgon_sides,
+            object.torus_square_profile,
             ObjectTransform::new(&object),
             Vec3(0.0, 0.0, -5.0),
             Vec3(0.0, 0.0, 1.0),
@@ -329,6 +363,7 @@ fn exact_cylinders_handle_caps_inside_tangents_and_scaled_objects() {
         let (t, n) = object_hit(
             shape,
             6,
+            false,
             ObjectTransform::new(&object),
             Vec3(0.0, 0.0, -5.0),
             Vec3(0.0, 0.0, 1.0),
@@ -502,6 +537,7 @@ fn torus_has_an_open_center_and_intersectable_tube() {
         object_hit(
             Shape::Torus,
             6,
+            false,
             transform,
             Vec3(0.0, 3.0, 0.0),
             Vec3(0.0, -1.0, 0.0)
@@ -511,6 +547,7 @@ fn torus_has_an_open_center_and_intersectable_tube() {
     let (distance, normal) = object_hit(
         Shape::Torus,
         6,
+        false,
         transform,
         Vec3(0.7, 3.0, 0.0),
         Vec3(0.0, -1.0, 0.0),
@@ -518,6 +555,30 @@ fn torus_has_an_open_center_and_intersectable_tube() {
     .unwrap();
     assert!((distance - 2.7).abs() < 0.01);
     assert!(normal.1 > 0.99);
+}
+
+#[test]
+fn square_torus_has_flat_faces_and_an_open_center() {
+    let mut object = Object::new(Shape::Torus, [0.0; 3]);
+    object.torus_square_profile = true;
+    let transform = ObjectTransform::new(&object);
+    let hit = |origin, ray| object_hit(Shape::Torus, 6, true, transform, origin, ray);
+    assert!(hit(Vec3(0.0, 3.0, 0.0), Vec3(0.0, -1.0, 0.0)).is_none());
+    let (distance, normal) = hit(Vec3(0.9, 3.0, 0.0), Vec3(0.0, -1.0, 0.0)).unwrap();
+    assert!((distance - 2.7).abs() < 0.01);
+    assert!(normal.1 > 0.99);
+    let (distance, normal) = hit(Vec3(0.0, 0.0, 0.0), Vec3(1.0, 0.0, 0.0)).unwrap();
+    assert!((distance - 0.4).abs() < 0.01);
+    assert!(normal.0 < -0.99);
+    let json = serde_json::to_string(&object).unwrap();
+    assert_eq!(serde_json::from_str::<Object>(&json).unwrap(), object);
+    let mut legacy = serde_json::to_value(&object).unwrap();
+    legacy.as_object_mut().unwrap().remove("torus_square_profile");
+    assert!(
+        !serde_json::from_value::<Object>(legacy)
+            .unwrap()
+            .torus_square_profile
+    );
 }
 
 #[test]

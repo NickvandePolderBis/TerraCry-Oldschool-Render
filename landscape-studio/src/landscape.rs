@@ -300,7 +300,7 @@ impl<'a> Renderer<'a> {
             let texture = texture_value(material, local);
             let projections = image_projections(material, transform, local, outward_normal);
             let base = if let Some(image) = &material.image {
-                sample_projections(image, &projections)
+                sample_projections(image, &projections).tint(material.image_tint.into())
             } else {
                 let mut color = Vec3::from(object.color);
                 if let Some(recipe) = &object.terrain
@@ -475,7 +475,14 @@ impl<'a> Renderer<'a> {
                 .get_or_init(|| generated_terrain::TerrainMesh::new(recipe));
             mesh.intersect(transform, origin, ray, limit)
         } else {
-            object_hit(object.shape, object.cusgon_sides, transform, origin, ray)
+            object_hit(
+                object.shape,
+                object.cusgon_sides,
+                object.torus_square_profile,
+                transform,
+                origin,
+                ray,
+            )
         }
     }
 
@@ -727,7 +734,7 @@ fn surface_texture(
                 texture_value(material, point),
             )
         },
-        |image| sample_projections(image, &projections),
+        |image| sample_projections(image, &projections).tint(material.image_tint.into()),
     );
     let bumped = bump_normal(material, transform, point, normal);
     (base, mapped_normal(material, &projections, bumped))
@@ -918,6 +925,7 @@ impl ObjectTransform {
 fn object_hit(
     shape: Shape,
     sides: u8,
+    square_profile: bool,
     transform: ObjectTransform,
     origin: Vec3,
     ray: Vec3,
@@ -961,7 +969,7 @@ fn object_hit(
         ));
     }
     if !matches!(shape, Shape::Sphere | Shape::Box | Shape::RectangularPrism) {
-        return shape_hit(shape, sides, transform, local_origin, local_ray);
+        return shape_hit(shape, sides, square_profile, transform, local_origin, local_ray);
     }
     let (near, far) = match shape {
         Shape::Sphere => {
@@ -1131,6 +1139,7 @@ fn shape_field(shape: Shape, sides: u8, p: Vec3) -> f32 {
 fn shape_hit(
     shape: Shape,
     sides: u8,
+    square_profile: bool,
     transform: ObjectTransform,
     origin: Vec3,
     ray: Vec3,
@@ -1155,10 +1164,18 @@ fn shape_hit(
             break;
         }
         let p = origin + ray * t;
-        let field = shape_field(shape, sides, p);
+        let field_at = |p: Vec3| {
+            if shape == Shape::Torus && square_profile {
+                let radial = (p.0 * p.0 + p.2 * p.2).sqrt();
+                (radial - 1.0).max(0.4 - radial).max(p.1.abs() - 0.3)
+            } else {
+                shape_field(shape, sides, p)
+            }
+        };
+        let field = field_at(p);
         if field.abs() < 0.0005 {
             let e = 0.001;
-            let sample = |d| shape_field(shape, sides, p + d);
+            let sample = |d| field_at(p + d);
             let normal = Vec3(
                 sample(Vec3(e, 0.0, 0.0)) - sample(Vec3(-e, 0.0, 0.0)),
                 sample(Vec3(0.0, e, 0.0)) - sample(Vec3(0.0, -e, 0.0)),

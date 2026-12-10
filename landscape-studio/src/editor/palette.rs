@@ -222,6 +222,10 @@ impl Editor {
                 if object.shape == Shape::Cusgon {
                     ui.add(egui::Slider::new(&mut object.cusgon_sides, 3..=32).text("Sides"));
                 }
+                if object.shape == Shape::Torus {
+                    ui.checkbox(&mut object.torus_square_profile, "Square profile")
+                        .on_hover_text("Flat top and walls; scale vertically to make a well or tower.");
+                }
             });
         ui.add_space(6.0);
         if self.scroll_to_object_material {
@@ -250,14 +254,24 @@ impl Editor {
                 }
             });
             ui.small("Presets replace the current material; edit the settings below to refine it.");
-            color(ui, "Diffuse color", &mut object.color);
+            if object.material.image.is_some() {
+                color(ui, "Diffuse color (texture tint)", &mut object.material.image_tint);
+                ui.small("White keeps the image's original colors.");
+            } else {
+                color(ui, "Diffuse color", &mut object.color);
+            }
             number(ui, "Ambience", &mut object.material.ambient, 0.0..=1.0);
             let mut separate_ambient = object.material.ambient_color.is_some();
             if ui
                 .checkbox(&mut separate_ambient, "Separate ambient color")
                 .changed()
             {
-                object.material.ambient_color = separate_ambient.then_some(object.color);
+                let diffuse_color = if object.material.image.is_some() {
+                    object.material.image_tint
+                } else {
+                    object.color
+                };
+                object.material.ambient_color = separate_ambient.then_some(diffuse_color);
             }
             if let Some(ambient_color) = &mut object.material.ambient_color {
                 color(ui, "Ambient color", ambient_color);
@@ -266,6 +280,9 @@ impl Editor {
             number(ui, "Specularity", &mut object.material.specular, 0.0..=1.0);
             color(ui, "Specular color", &mut object.material.specular_color);
             number(ui, "Shininess", &mut object.material.shininess, 1.0..=256.0);
+            if object.material.roughness_map.is_some() {
+                ui.small("The roughness map controls highlight sharpness while it is loaded.");
+            }
             number(ui, "Reflection", &mut object.material.reflection, 0.0..=1.0);
             number(
                 ui,
@@ -608,7 +625,12 @@ impl Editor {
         let Some(surface) = slot else {
             return;
         };
-        color(ui, "Base color", &mut surface.color);
+        if surface.material.image.is_some() {
+            color(ui, "Texture tint", &mut surface.material.image_tint);
+            ui.small("White keeps the image's original colors.");
+        } else {
+            color(ui, "Base color", &mut surface.color);
+        }
         let material = &mut surface.material;
         ui.horizontal(|ui| {
             for (pattern, label) in [

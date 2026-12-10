@@ -173,6 +173,7 @@ impl Scene {
         .chain(self.objects.iter().flat_map(|object| {
             [
                 object.color,
+                object.material.image_tint,
                 object.material.pattern_color,
                 object.material.transparent_color,
                 object.material.specular_color,

@@ -357,6 +357,30 @@ pub(super) fn object_lines(object: &Object, draw: impl Fn(Vec3, Vec3)) {
             }
         }
         Shape::Torus => {
+            if object.torus_square_profile {
+                // Four concentric edges and radial uprights outline the hollow well.
+                let step = std::f32::consts::TAU / 32.0;
+                let ring = |angle: f32, radius: f32, y: f32| {
+                    point([radius * angle.cos(), y, radius * angle.sin()])
+                };
+                for i in 0..32 {
+                    let angle = i as f32 * step;
+                    for y in [-0.3, 0.3] {
+                        for radius in [0.4, 1.0] {
+                            draw(ring(angle, radius, y), ring(angle + step, radius, y));
+                        }
+                        if i % 4 == 0 {
+                            draw(ring(angle, 0.4, y), ring(angle, 1.0, y));
+                        }
+                    }
+                    if i % 4 == 0 {
+                        for radius in [0.4, 1.0] {
+                            draw(ring(angle, radius, -0.3), ring(angle, radius, 0.3));
+                        }
+                    }
+                }
+                return;
+            }
             // Major radius .7 and tube radius .3 match the renderer's field.
             let ring = |u: f32, v: f32| {
                 point([
