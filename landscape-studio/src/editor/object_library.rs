@@ -31,6 +31,7 @@ impl Editor {
                     ui.heading(self.library_shape.label());
                     ui.label(match self.library_shape {
                         Shape::Cusgon => "A platform with an adjustable number of sides.",
+                        Shape::Torus => "A ring with an open center, lying in the X/Z plane.",
                         Shape::Bean => "A smooth, two-lobed organic shape.",
                         Shape::Disc => "A thin circular platform.",
                         _ => "A primitive object you can scale, rotate and materialize.",

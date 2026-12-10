@@ -161,8 +161,13 @@ fn transparent_objects_partially_transmit_sunlight() {
     object.material.transparency = 0.4;
     scene.objects.push(object);
     let visibility =
-        Renderer::new(&scene, false).light_visibility(Vec3(0.0, 0.0, 0.0), Vec3(0.0, 1.0, 0.0));
-    assert!((visibility - 0.4).abs() < 0.0001);
+        Renderer::new(&scene, false).sun_transmission(Vec3(0.0, 0.0, 0.0), Vec3(0.0, 1.0, 0.0));
+    assert!(
+        visibility
+            .components()
+            .iter()
+            .all(|v| (v - 0.4).abs() < 0.0001)
+    );
 }
 
 #[test]
@@ -364,4 +369,197 @@ fn box_mapping_varies_with_height_on_vertical_faces() {
     for projection in blended {
         assert!((projection.weight - 1.0 / 3.0).abs() < 1e-5);
     }
+}
+
+#[test]
+fn preview_terrain_does_not_change_with_camera_or_cache_boundary() {
+    let terrain = crate::scene::Terrain::default();
+    let original = TerrainCache::new(&terrain, 0.0, 0.0);
+    for (cx, cz) in [(0.19, -0.31), (13.0, -26.0), (1000.0, 1000.0)] {
+        let moved = TerrainCache::new(&terrain, cx, cz);
+        for (x, z) in [(0.17, 3.91), (-12.81, -25.61), (420.13, 420.27)] {
+            assert_eq!(
+                original.height(&terrain, x, z),
+                moved.height(&terrain, x, z)
+            );
+        }
+    }
+}
+
+#[test]
+fn distant_objects_render_and_pick_through_400_units() {
+    for shape in Shape::ALL {
+        let mut scene = empty_scene();
+        let mut object = ambient_sphere([0.0, 0.0, 320.0], [1.0, 0.0, 0.0]);
+        object.shape = shape;
+        scene.objects.push(object);
+        let renderer = Renderer::new(&scene, true);
+        assert_eq!(
+            renderer.pick_object([0.0, 0.0], false),
+            Some(0),
+            "{shape:?}"
+        );
+        assert!(renderer.rgb(1, 1)[0] > 200, "{shape:?}");
+        scene.objects[0].position[2] = 410.0;
+        assert_eq!(
+            Renderer::new(&scene, true).pick_object([0.0, 0.0], false),
+            None
+        );
+    }
+}
+
+#[test]
+fn configured_distance_controls_rendering_and_selection_for_all_shapes() {
+    for shape in Shape::ALL {
+        let mut scene = empty_scene();
+        let mut object = ambient_sphere([0.0, 0.0, 600.0], [1.0, 0.0, 0.0]);
+        object.shape = shape;
+        scene.objects.push(object);
+        for preview in [true, false] {
+            let short = Renderer::new(&scene, preview).with_distance(200.0);
+            let long = Renderer::new(&scene, preview).with_distance(800.0);
+            assert_eq!(short.pick_object([0.0, 0.0], false), None);
+            assert_eq!(long.pick_object([0.0, 0.0], false), Some(0), "{shape:?}");
+            assert_eq!(short.rgb(1, 1)[0], 0);
+            assert!(long.rgb(1, 1)[0] > 200, "{shape:?}");
+        }
+    }
+}
+
+/// Isolate grazing-angle costs using the canyon template, including cache builds.
+/// Run explicitly with --ignored --nocapture; timings are diagnostic, not assertions.
+#[test]
+#[ignore = "manual canyon performance diagnosis"]
+fn benchmark_canyon_view_costs() {
+    let original = crate::scene_templates::build(4).unwrap();
+    for (name, distance) in [
+        ("canyon", 105.0),
+        ("canyon", 400.0),
+        ("canyon", 800.0),
+        ("side view", 400.0),
+        ("side view no water", 400.0),
+        ("side view no secondary rays", 400.0),
+        ("inside hill", 400.0),
+        ("side view warm cache", 400.0),
+        ("canyon warm cache", 400.0),
+        ("no water", 400.0),
+        ("no objects", 400.0),
+        ("no terrain", 400.0),
+        ("no secondary rays", 400.0),
+    ] {
+        let mut scene = original.clone();
+        match name {
+            "side view" | "side view warm cache" => scene.camera.yaw -= 90.0,
+            "side view no water" => {
+                scene.camera.yaw -= 90.0;
+                scene.water.visible = false;
+            }
+            "side view no secondary rays" => {
+                scene.camera.yaw -= 90.0;
+                scene.ray_depth = 1;
+            }
+            "inside hill" => {
+                scene.camera.x = -9.0;
+                scene.camera.y = 3.0;
+                scene.camera.z = 12.0;
+            }
+            "no water" => scene.water.visible = false,
+            "no objects" => scene.objects.clear(),
+            "no terrain" => scene.terrain.visible = false,
+            "no secondary rays" => scene.ray_depth = 1,
+            _ => {}
+        }
+        let warm = Renderer::new(&scene, true).with_distance(distance);
+        if name.contains("warm cache") {
+            std::hint::black_box(warm.rgb(520, 390));
+        }
+        let mut times = Vec::new();
+        for _ in 0..5 {
+            let start = std::time::Instant::now();
+            let pixels = if name.contains("warm cache") {
+                warm.rgb(520, 390)
+            } else {
+                Renderer::new(&scene, true)
+                    .with_distance(distance)
+                    .rgb(520, 390)
+            };
+            std::hint::black_box(pixels);
+            times.push(start.elapsed().as_millis());
+        }
+        times.sort();
+        eprintln!(
+            "{name}, distance {distance}: median {} ms ({times:?})",
+            times[2]
+        );
+    }
+}
+
+#[test]
+fn torus_has_an_open_center_and_intersectable_tube() {
+    let object = Object::new(Shape::Torus, [0.0; 3]);
+    let transform = ObjectTransform::new(&object);
+    assert!(
+        object_hit(
+            Shape::Torus,
+            6,
+            transform,
+            Vec3(0.0, 3.0, 0.0),
+            Vec3(0.0, -1.0, 0.0)
+        )
+        .is_none()
+    );
+    let (distance, normal) = object_hit(
+        Shape::Torus,
+        6,
+        transform,
+        Vec3(0.7, 3.0, 0.0),
+        Vec3(0.0, -1.0, 0.0),
+    )
+    .unwrap();
+    assert!((distance - 2.7).abs() < 0.01);
+    assert!(normal.1 > 0.99);
+}
+
+#[test]
+fn flat_terrain_plane_respects_range_and_sculpt_disables_fast_path() {
+    let mut scene = Scene::blank();
+    let renderer = Renderer::new(&scene, true);
+    assert!(renderer.flat_terrain);
+    assert_eq!(
+        renderer.terrain_hit(Vec3(0.0, 3.0, 0.0), Vec3(0.0, -1.0, 0.0), 4.0),
+        Some(3.0)
+    );
+    assert!(
+        renderer
+            .terrain_hit(Vec3(0.0, 3.0, 0.0), Vec3(0.0, -1.0, 0.0), 2.0)
+            .is_none()
+    );
+    assert!(renderer.terrain_cache.get().is_none());
+    scene.terrain.sculpt[100] = 1.0;
+    assert!(!Renderer::new(&scene, true).flat_terrain);
+}
+
+#[test]
+fn reusable_surface_patterns_change_terrain_and_water_renders() {
+    let mut scene = Scene::blank();
+    scene.terrain.preview_grid = false;
+    scene.sky.haze = 0.0;
+    scene.camera.y = 4.0;
+    scene.camera.pitch = -25.0;
+    let baseline = Renderer::new(&scene, false).rgb(64, 64);
+    let mut material = crate::scene::SurfaceMaterial {
+        color: [0.9, 0.1, 0.1],
+        material: ObjectMaterial::default(),
+    };
+    material.material.pattern = TexturePattern::Checker;
+    material.material.pattern_color = [0.1, 0.1, 0.9];
+    scene.terrain_surface = Some(material.clone());
+    let terrain = Renderer::new(&scene, false).rgb(64, 64);
+    assert_ne!(baseline, terrain);
+    scene.terrain.visible = false;
+    scene.water.visible = true;
+    scene.water.level = 0.0;
+    let water_baseline = Renderer::new(&scene, false).rgb(64, 64);
+    scene.water_surface = Some(material);
+    assert_ne!(water_baseline, Renderer::new(&scene, false).rgb(64, 64));
 }

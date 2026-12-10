@@ -1,0 +1,277 @@
+{
+  "format": "landscape-studio-scene",
+  "version": 1,
+  "scene": {
+    "render_style": "Original",
+    "terrain": {
+      "visible": false,
+      "preview_grid": false,
+      "base": -2,
+      "roughness": 0,
+      "hills": []
+    },
+    "water": {
+      "visible": true,
+      "level": 0,
+      "ripple": 0.7,
+      "ripple_scale": 0.7,
+      "ripple_seed": 12,
+      "reflection": 0.83,
+      "color": [
+        0.12,
+        0.13,
+        0.2
+      ]
+    },
+    "sky": {
+      "horizon": [
+        0.88,
+        0.7,
+        0.65
+      ],
+      "zenith": [
+        0.22,
+        0.31,
+        0.51
+      ],
+      "sun_color": [
+        1,
+        0.94,
+        0.83
+      ],
+      "sun_azimuth": -65,
+      "sun_elevation": 16,
+      "sun_glow": 0.12,
+      "haze": 0.008,
+      "clouds": 0.48,
+      "cloud_seed": 3,
+      "diffuse_fill": 0.16
+    },
+    "camera": {
+      "x": 0,
+      "y": 2.8,
+      "z": -18,
+      "yaw": 0,
+      "pitch": 1,
+      "fov": 46
+    },
+    "materials": {
+      "ambient": 0.23,
+      "diffuse": 0.77
+    },
+    "objects": [
+      {
+        "name": "Left headland",
+        "shape": "Terrain",
+        "visible": true,
+        "position": [
+          -15,
+          -0.6,
+          22
+        ],
+        "scale": [
+          13,
+          8,
+          10
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "color": [
+          0.21,
+          0.23,
+          0.28
+        ],
+        "material": {
+          "ambient": 0.23,
+          "diffuse": 0.77,
+          "specular": 0.07
+        },
+        "terrain": {
+          "version": 1,
+          "kind": "Mountain",
+          "seed": 71,
+          "roughness": 0.72,
+          "erosion": 2,
+          "layer_colors": true,
+          "snowline": 1,
+          "rock_color": [
+            0.26,
+            0.27,
+            0.31
+          ],
+          "snow_color": [
+            0.91,
+            0.94,
+            0.98
+          ],
+          "shore_color": [
+            0.32,
+            0.32,
+            0.28
+          ]
+        }
+      },
+      {
+        "name": "Distant headland",
+        "shape": "Terrain",
+        "visible": true,
+        "position": [
+          18,
+          -0.7,
+          38
+        ],
+        "scale": [
+          16,
+          8,
+          12
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "color": [
+          0.25,
+          0.27,
+          0.32
+        ],
+        "material": {
+          "ambient": 0.23,
+          "diffuse": 0.77,
+          "specular": 0.07
+        },
+        "terrain": {
+          "version": 1,
+          "kind": "Mountain",
+          "seed": 39,
+          "roughness": 0.72,
+          "erosion": 2,
+          "layer_colors": true,
+          "snowline": 1,
+          "rock_color": [
+            0.29,
+            0.3,
+            0.34
+          ],
+          "snow_color": [
+            0.91,
+            0.94,
+            0.98
+          ],
+          "shore_color": [
+            0.32,
+            0.32,
+            0.28
+          ]
+        }
+      },
+      {
+        "name": "Primary mirror",
+        "shape": "Sphere",
+        "visible": true,
+        "position": [
+          -3.4,
+          3.35,
+          1
+        ],
+        "scale": [
+          3.4,
+          3.4,
+          3.4
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "color": [
+          0.9,
+          0.94,
+          0.99
+        ],
+        "material": {
+          "ambient": 0.23,
+          "diffuse": 0.77,
+          "specular": 0.6,
+          "reflection": 0.94,
+          "metallicity": 0.15,
+          "shininess": 180
+        }
+      },
+      {
+        "name": "Silver echo",
+        "shape": "Sphere",
+        "visible": true,
+        "position": [
+          4.1,
+          1.3,
+          7
+        ],
+        "scale": [
+          1.4,
+          1.4,
+          1.4
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "color": [
+          0.9,
+          0.94,
+          0.99
+        ],
+        "material": {
+          "ambient": 0.23,
+          "diffuse": 0.77,
+          "specular": 0.6,
+          "reflection": 0.94,
+          "metallicity": 0.15,
+          "shininess": 180
+        }
+      },
+      {
+        "name": "Distant pearl",
+        "shape": "Sphere",
+        "visible": true,
+        "position": [
+          7.4,
+          0.65,
+          13
+        ],
+        "scale": [
+          0.8,
+          0.8,
+          0.8
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "color": [
+          0.9,
+          0.94,
+          0.99
+        ],
+        "material": {
+          "ambient": 0.23,
+          "diffuse": 0.77,
+          "specular": 0.6,
+          "reflection": 0.94,
+          "metallicity": 0.15,
+          "shininess": 180
+        }
+      }
+    ],
+    "lights": [],
+    "antialiasing": "Fine",
+    "ray_depth": 4,
+    "width": 960,
+    "height": 720
+  }
+}

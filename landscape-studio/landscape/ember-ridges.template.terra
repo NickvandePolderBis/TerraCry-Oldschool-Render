@@ -1,0 +1,356 @@
+{
+  "format": "landscape-studio-scene",
+  "version": 1,
+  "scene": {
+    "render_style": "Original",
+    "terrain": {
+      "visible": true,
+      "preview_grid": false,
+      "base": -0.5,
+      "roughness": 0,
+      "hills": []
+    },
+    "water": {
+      "visible": false,
+      "level": 0,
+      "ripple": 0.55,
+      "ripple_scale": 0.7,
+      "ripple_seed": 12,
+      "reflection": 0.78,
+      "color": [
+        0.035,
+        0.13,
+        0.17
+      ]
+    },
+    "sky": {
+      "horizon": [
+        0.85,
+        0.58,
+        0.4
+      ],
+      "zenith": [
+        0.24,
+        0.27,
+        0.39
+      ],
+      "sun_color": [
+        1,
+        0.73,
+        0.45
+      ],
+      "sun_azimuth": -105,
+      "sun_elevation": 13,
+      "sun_glow": 0.12,
+      "haze": 0.012,
+      "clouds": 0.08,
+      "cloud_seed": 8,
+      "diffuse_fill": 0.14
+    },
+    "camera": {
+      "x": 0,
+      "y": 5,
+      "z": -20,
+      "yaw": 0,
+      "pitch": -3,
+      "fov": 46
+    },
+    "materials": {
+      "ambient": 0.23,
+      "diffuse": 0.77,
+      "grass": [
+        0.57,
+        0.3,
+        0.15
+      ],
+      "stone": [
+        0.45,
+        0.23,
+        0.14
+      ],
+      "sand": [
+        0.62,
+        0.35,
+        0.19
+      ],
+      "rockiness": 0.5
+    },
+    "objects": [
+      {
+        "name": "Near escarpment",
+        "shape": "Terrain",
+        "visible": true,
+        "position": [
+          -16,
+          -0.7,
+          0
+        ],
+        "scale": [
+          16,
+          7,
+          13
+        ],
+        "rotation": [
+          0,
+          -1,
+          0
+        ],
+        "color": [
+          0.63,
+          0.32,
+          0.15
+        ],
+        "material": {
+          "ambient": 0.23,
+          "diffuse": 0.77,
+          "specular": 0.07
+        },
+        "terrain": {
+          "version": 1,
+          "kind": "Mountain",
+          "seed": 29,
+          "roughness": 0.63,
+          "erosion": 5,
+          "layer_colors": true,
+          "snowline": 1,
+          "rock_color": [
+            0.46,
+            0.25,
+            0.17
+          ],
+          "snow_color": [
+            0.68,
+            0.39,
+            0.22
+          ],
+          "shore_color": [
+            0.32,
+            0.32,
+            0.28
+          ]
+        }
+      },
+      {
+        "name": "Sunlit ridge",
+        "shape": "Terrain",
+        "visible": true,
+        "position": [
+          10,
+          -0.6,
+          15
+        ],
+        "scale": [
+          16,
+          11,
+          9
+        ],
+        "rotation": [
+          0,
+          12,
+          0
+        ],
+        "color": [
+          0.63,
+          0.32,
+          0.15
+        ],
+        "material": {
+          "ambient": 0.23,
+          "diffuse": 0.77,
+          "specular": 0.07
+        },
+        "terrain": {
+          "version": 1,
+          "kind": "Mountain",
+          "seed": 42,
+          "roughness": 0.63,
+          "erosion": 5,
+          "layer_colors": true,
+          "snowline": 1,
+          "rock_color": [
+            0.46,
+            0.25,
+            0.17
+          ],
+          "snow_color": [
+            0.68,
+            0.39,
+            0.22
+          ],
+          "shore_color": [
+            0.32,
+            0.32,
+            0.28
+          ]
+        }
+      },
+      {
+        "name": "Middle ridge",
+        "shape": "Terrain",
+        "visible": true,
+        "position": [
+          -11,
+          -0.5,
+          31
+        ],
+        "scale": [
+          16,
+          13,
+          12
+        ],
+        "rotation": [
+          0,
+          3,
+          0
+        ],
+        "color": [
+          0.63,
+          0.32,
+          0.15
+        ],
+        "material": {
+          "ambient": 0.23,
+          "diffuse": 0.77,
+          "specular": 0.07
+        },
+        "terrain": {
+          "version": 1,
+          "kind": "Mountain",
+          "seed": 93,
+          "roughness": 0.63,
+          "erosion": 5,
+          "layer_colors": true,
+          "snowline": 1,
+          "rock_color": [
+            0.46,
+            0.25,
+            0.17
+          ],
+          "snow_color": [
+            0.68,
+            0.39,
+            0.22
+          ],
+          "shore_color": [
+            0.32,
+            0.32,
+            0.28
+          ]
+        }
+      },
+      {
+        "name": "Far ridge",
+        "shape": "Terrain",
+        "visible": true,
+        "position": [
+          12,
+          -0.4,
+          50
+        ],
+        "scale": [
+          16,
+          14,
+          12
+        ],
+        "rotation": [
+          0,
+          -13,
+          0
+        ],
+        "color": [
+          0.63,
+          0.32,
+          0.15
+        ],
+        "material": {
+          "ambient": 0.23,
+          "diffuse": 0.77,
+          "specular": 0.07
+        },
+        "terrain": {
+          "version": 1,
+          "kind": "Mountain",
+          "seed": 17,
+          "roughness": 0.63,
+          "erosion": 5,
+          "layer_colors": true,
+          "snowline": 1,
+          "rock_color": [
+            0.46,
+            0.25,
+            0.17
+          ],
+          "snow_color": [
+            0.68,
+            0.39,
+            0.22
+          ],
+          "shore_color": [
+            0.32,
+            0.32,
+            0.28
+          ]
+        }
+      },
+      {
+        "name": "Distant shoulder",
+        "shape": "Terrain",
+        "visible": true,
+        "position": [
+          -12,
+          -0.4,
+          66
+        ],
+        "scale": [
+          16,
+          15,
+          12
+        ],
+        "rotation": [
+          0,
+          9,
+          0
+        ],
+        "color": [
+          0.63,
+          0.32,
+          0.15
+        ],
+        "material": {
+          "ambient": 0.23,
+          "diffuse": 0.77,
+          "specular": 0.07
+        },
+        "terrain": {
+          "version": 1,
+          "kind": "Mountain",
+          "seed": 39,
+          "roughness": 0.63,
+          "erosion": 5,
+          "layer_colors": true,
+          "snowline": 1,
+          "rock_color": [
+            0.46,
+            0.25,
+            0.17
+          ],
+          "snow_color": [
+            0.68,
+            0.39,
+            0.22
+          ],
+          "shore_color": [
+            0.32,
+            0.32,
+            0.28
+          ]
+        }
+      }
+    ],
+    "lights": [],
+    "antialiasing": "Fine",
+    "ray_depth": 4,
+    "width": 960,
+    "height": 720
+  }
+}

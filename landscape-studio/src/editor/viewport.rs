@@ -1,3 +1,5 @@
+//! Scene viewport painting, selection, terrain sculpting and camera navigation.
+//! Settings block viewport input while leaving the scene visible behind the modal.
 use super::{DARK, Editor, GREEN, LINE, PAPER, Palette, ViewMode, panel_frame};
 use crate::{
     landscape::{ObjectTransform, Renderer, Vec3, View},
@@ -77,29 +79,31 @@ impl Editor {
         let response = ui
             .interact(rect, ui.id().with("camera_view"), Sense::click_and_drag())
             .on_hover_cursor(CursorIcon::Grab);
-        if response.clicked()
+        if !self.show_settings
+            && response.clicked()
             && let Some(pointer) = response.interact_pointer_pos()
         {
             let offset = (pointer - rect.center()) * (2.0 / rect.height());
             if let Some(index) = Renderer::new(&self.scene, true)
+                .with_distance(self.render_distance)
                 .pick_object([offset.x, -offset.y], self.mode == ViewMode::Wireframe)
             {
                 self.object = Some(index);
                 self.palette = Palette::Objects;
             }
         }
-        if response.dragged() {
+        if !self.show_settings && response.dragged() {
             ui.ctx().set_cursor_icon(CursorIcon::Grabbing);
             let delta = ui.input(|input| input.pointer.delta());
             let camera = &mut self.scene.camera;
             camera.yaw = (camera.yaw + delta.x * 0.24 + 180.0).rem_euclid(360.0) - 180.0;
             camera.pitch = (camera.pitch - delta.y * 0.24).clamp(-88.0, 88.0);
         }
-        if response.hovered() {
+        if !self.show_settings && response.hovered() {
             let scroll = ui.input(|input| input.smooth_scroll_delta.y);
             self.scene.camera.fov = (self.scene.camera.fov - scroll * 0.09).clamp(15.0, 100.0);
         }
-        if response.hovered() && !ui.ctx().wants_keyboard_input() {
+        if !self.show_settings && response.hovered() && !ui.ctx().wants_keyboard_input() {
             let (horizontal, vertical, orbit, dt) = ui.input(|input| {
                 let axis = |positive, negative| {
                     i32::from(input.key_down(positive)) as f32
@@ -155,7 +159,8 @@ impl Editor {
             .interact_pointer_pos()
             .filter(|pos| rect.contains(*pos));
         let pointer_down = response.is_pointer_button_down_on();
-        if (pointer_down || response.clicked())
+        if !self.show_settings
+            && (pointer_down || response.clicked())
             && let Some(cursor) = cursor
         {
             let world = pos2(
@@ -304,6 +309,27 @@ pub(super) fn object_lines(object: &Object, draw: impl Fn(Vec3, Vec3)) {
     let transform = ObjectTransform::new(object);
     let point = |coordinate| transform.position(coordinate);
     match object.shape {
+        Shape::Terrain => {
+            if let Some(recipe) = &object.terrain {
+                let field = recipe.generate();
+                let segments = 32;
+                let vertex = |x: usize, z: usize| {
+                    let x = -1.0 + 2.0 * x as f32 / segments as f32;
+                    let z = -1.0 + 2.0 * z as f32 / segments as f32;
+                    point([x, field.sample(x, z), z])
+                };
+                for z in 0..=segments {
+                    for x in 0..=segments {
+                        if x < segments {
+                            draw(vertex(x, z), vertex(x + 1, z));
+                        }
+                        if z < segments {
+                            draw(vertex(x, z), vertex(x, z + 1));
+                        }
+                    }
+                }
+            }
+        }
         Shape::Box | Shape::RectangularPrism => {
             for i in 0..8 {
                 let corner = |index: usize| {
@@ -327,6 +353,27 @@ pub(super) fn object_lines(object: &Object, draw: impl Fn(Vec3, Vec3)) {
                 };
                 for i in 0..24 {
                     draw(circle(i), circle(i + 1));
+                }
+            }
+        }
+        Shape::Torus => {
+            // Major radius .7 and tube radius .3 match the renderer's field.
+            let ring = |u: f32, v: f32| {
+                point([
+                    (0.7 + 0.3 * v.cos()) * u.cos(),
+                    0.3 * v.sin(),
+                    (0.7 + 0.3 * v.cos()) * u.sin(),
+                ])
+            };
+            let step = std::f32::consts::TAU / 32.0;
+            for i in 0..32 {
+                for j in 0..8 {
+                    let u = i as f32 * step;
+                    let v = j as f32 * std::f32::consts::TAU / 8.0;
+                    draw(ring(u, v), ring(u + step, v));
+                    if i % 4 == 0 {
+                        draw(ring(u, v), ring(u, v + std::f32::consts::TAU / 8.0));
+                    }
                 }
             }
         }

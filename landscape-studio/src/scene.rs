@@ -4,6 +4,13 @@
 //! sculpt samples. File validation lives in scene/document.rs; procedural relief
 //! lives in scene/terrain_detail.rs. Scene values are shared by preview and export.
 mod document;
+mod generated_terrain;
+pub use generated_terrain::{
+    HeightField, Landform, TERRAIN_RESOLUTION, TerrainRecipe, TerrainSize,
+};
+mod lighting;
+mod texture_storage;
+pub use lighting::{MAX_LIGHTS, PointLight};
 mod terrain_detail;
 pub use terrain_detail::TerrainDetail;
 
@@ -17,6 +24,13 @@ pub const MAX_ITEMS: usize = 32;
 pub const MIN_IMAGE_SIZE: u32 = 64;
 pub const MAX_IMAGE_SIZE: u32 = 2400;
 
+/// A reusable color and material, shared by objects, terrain and water.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SurfaceMaterial {
+    pub color: [f32; 3],
+    pub material: ObjectMaterial,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Scene {
@@ -27,6 +41,9 @@ pub struct Scene {
     pub camera: Camera,
     pub materials: Materials,
     pub objects: Vec<Object>,
+    pub lights: Vec<PointLight>,
+    pub terrain_surface: Option<SurfaceMaterial>,
+    pub water_surface: Option<SurfaceMaterial>,
     pub antialiasing: Antialiasing,
     pub ray_depth: u8,
     pub width: u32,
@@ -43,6 +60,9 @@ impl Default for Scene {
             camera: Camera::default(),
             materials: Materials::default(),
             objects: Vec::new(),
+            lights: Vec::new(),
+            terrain_surface: None,
+            water_surface: None,
             antialiasing: Antialiasing::Regular,
             ray_depth: 5,
             width: 800,
@@ -96,7 +116,14 @@ pub struct Terrain {
     pub detail: TerrainDetail,
     pub frequency: f32,
     pub hills: Vec<Hill>,
+    // Missing sculpt data reconstructs the default 65 × 65 zero grid on load.
+    #[serde(skip_serializing_if = "untouched_sculpt")]
     pub sculpt: Vec<f32>,
+}
+
+/// Only omit the exact default grid; preserve invalid lengths and signed zeros.
+fn untouched_sculpt(samples: &[f32]) -> bool {
+    samples.len() == GRID_SIZE * GRID_SIZE && samples.iter().all(|v| v.to_bits() == 0)
 }
 
 impl Default for Terrain {
@@ -250,6 +277,8 @@ pub struct Sky {
     pub clouds: f32,
     /// Stable seed for the procedural cloud pattern.
     pub cloud_seed: u32,
+    /// Optional unoccluded diffuse sky lighting; zero preserves classic ambient fill.
+    pub diffuse_fill: f32,
 }
 
 impl Default for Sky {
@@ -264,6 +293,7 @@ impl Default for Sky {
             haze: 0.023,
             clouds: 0.15,
             cloud_seed: 0,
+            diffuse_fill: 0.0,
         }
     }
 }
@@ -338,6 +368,7 @@ pub enum TexturePattern {
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Shape {
+    Terrain,
     Sphere,
     Box,
     Disc,
@@ -347,11 +378,13 @@ pub enum Shape {
     Cone,
     Decagon,
     Bean,
+    Torus,
     Cusgon,
 }
 
 impl Shape {
-    pub const ALL: [Self; 10] = [
+    /// Stock primitives; generated terrain is created through the Terrain Lab.
+    pub const ALL: [Self; 11] = [
         Self::Sphere,
         Self::Box,
         Self::Disc,
@@ -361,10 +394,12 @@ impl Shape {
         Self::Cone,
         Self::Decagon,
         Self::Bean,
+        Self::Torus,
         Self::Cusgon,
     ];
     pub fn label(self) -> &'static str {
         match self {
+            Self::Terrain => "Generated terrain",
             Self::Sphere => "Sphere",
             Self::Box => "Box",
             Self::Disc => "Disc",
@@ -374,6 +409,7 @@ impl Shape {
             Self::Cone => "Cone",
             Self::Decagon => "Decagon",
             Self::Bean => "Bean",
+            Self::Torus => "Torus",
             Self::Cusgon => "Cusgon",
         }
     }
@@ -383,6 +419,8 @@ impl Shape {
 pub struct Object {
     pub name: String,
     pub shape: Shape,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terrain: Option<TerrainRecipe>,
     #[serde(default = "default_cusgon_sides")]
     pub cusgon_sides: u8,
     pub visible: bool,
@@ -469,6 +507,7 @@ impl Object {
         Self {
             name: shape.label().into(),
             shape,
+            terrain: (shape == Shape::Terrain).then(TerrainRecipe::default),
             cusgon_sides: default_cusgon_sides(),
             visible: true,
             position,

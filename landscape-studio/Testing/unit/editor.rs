@@ -104,6 +104,40 @@ fn saved_edits_round_trip_to_bitmap() -> io::Result<()> {
 }
 
 #[test]
+fn gallery_discovers_scene_templates_in_stable_order() {
+    let folder = tempfile::tempdir().unwrap();
+    for name in [
+        "zebra-ridge.template.terra",
+        "alpine-mirror.template.terra",
+        "ignore.terra",
+        "ignore.template.png",
+    ] {
+        std::fs::write(folder.path().join(name), "").unwrap();
+    }
+    let templates = crate::scene_templates::discover_in(folder.path()).unwrap();
+    assert_eq!(
+        templates
+            .iter()
+            .map(|template| template.name.as_str())
+            .collect::<Vec<_>>(),
+        ["Alpine Mirror", "Zebra Ridge"]
+    );
+    assert_eq!(
+        templates[1].path,
+        folder.path().join("zebra-ridge.template.terra")
+    );
+}
+
+#[test]
+fn discovered_project_templates_open() {
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("landscape");
+    for template in crate::scene_templates::discover_in(&folder).unwrap() {
+        Scene::open(&template.path)
+            .unwrap_or_else(|error| panic!("{}: {error}", template.path.display()));
+    }
+}
+
+#[test]
 fn startup_templates_are_valid_and_renderable() {
     for id in 0..crate::scene_templates::TEMPLATES.len() {
         let scene = crate::scene_templates::build(id).unwrap();
@@ -113,6 +147,14 @@ fn startup_templates_are_valid_and_renderable() {
         let restored: Scene =
             serde_json::from_str(&serde_json::to_string(&scene).unwrap()).unwrap();
         assert_eq!(restored, scene);
+        // Every selectable scene ships with a real, correctly proportioned render.
+        let thumbnail = image::open(
+            crate::scene_templates::path(id)
+                .unwrap()
+                .with_extension("png"),
+        )
+        .unwrap();
+        assert_eq!((thumbnail.width(), thumbnail.height()), (640, 480));
     }
 }
 
@@ -136,7 +178,8 @@ fn benchmark_template_previews() {
     }
 }
 
-/// Opt-in exports for inspecting the starter scenes after renderer changes.
+/// Export the actual scene dimensions plus gallery thumbnails and editor previews.
+/// Copy the generated *.template.png files beside their scenes after visual review.
 #[test]
 #[ignore = "manual visual check; set LANDSCAPE_RENDER_CHECK_DIR to an output folder"]
 fn export_template_render_checks() {
@@ -145,10 +188,16 @@ fn export_template_render_checks() {
     );
     std::fs::create_dir_all(&folder).unwrap();
     for id in 0..crate::scene_templates::TEMPLATES.len() {
-        let mut scene = crate::scene_templates::build(id).unwrap();
-        scene.width = 520;
-        scene.height = 390;
-        bitmap::render(&scene, &folder.join(format!("template-{id}.bmp"))).unwrap();
+        let scene = crate::scene_templates::build(id).unwrap();
+        let filename = std::path::Path::new(crate::scene_templates::TEMPLATES[id].2);
+        let rgb = Renderer::new(&scene, false).rgb(scene.width, scene.height);
+        let rendered = image::RgbImage::from_raw(scene.width, scene.height, rgb).unwrap();
+        rendered
+            .save(folder.join(filename.with_extension("render.png")))
+            .unwrap();
+        image::imageops::resize(&rendered, 640, 480, image::imageops::FilterType::Lanczos3)
+            .save(folder.join(filename.with_extension("png")))
+            .unwrap();
         let rgb = Renderer::new(&scene, true).rgb(520, 390);
         let mut ppm = b"P6\n520 390\n255\n".to_vec();
         ppm.extend(rgb);
@@ -157,12 +206,14 @@ fn export_template_render_checks() {
 }
 
 #[test]
-fn orbs_template_round_trips_as_terra() {
-    let template = crate::scene_templates::build(2).unwrap();
+fn starter_templates_round_trip_as_terra() {
     let folder = tempfile::tempdir().unwrap();
-    let path = folder.path().join("scene.terra");
-    template.save(&path).unwrap();
-    assert_eq!(Scene::open(&path).unwrap(), template);
+    for (id, &(_, _, filename)) in crate::scene_templates::TEMPLATES.iter().enumerate() {
+        let template = crate::scene_templates::build(id).unwrap();
+        let path = folder.path().join(filename);
+        template.save(&path).unwrap();
+        assert_eq!(Scene::open(&path).unwrap(), template);
+    }
 }
 
 #[test]
@@ -176,4 +227,31 @@ fn home_action_returns_to_start_and_clears_document_state() {
     assert_eq!(editor.scene, Scene::blank());
     assert!(editor.file.is_none());
     assert_eq!(editor.scene, editor.saved);
+}
+
+#[test]
+fn settings_modal_opens_and_escape_closes_it() {
+    let ctx = egui::Context::default();
+    let mut editor = Editor::new(&ctx);
+    editor.show_settings = true;
+    let input = egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(1024.0, 768.0),
+        )),
+        ..Default::default()
+    };
+    let output = ctx.run(input.clone(), |ctx| editor.settings_window(ctx));
+    assert!(editor.show_settings);
+    assert!(!output.shapes.is_empty());
+    let mut input = input;
+    input.events.push(egui::Event::Key {
+        key: egui::Key::Escape,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers::NONE,
+    });
+    let _ = ctx.run(input, |ctx| editor.settings_window(ctx));
+    assert!(!editor.show_settings);
 }

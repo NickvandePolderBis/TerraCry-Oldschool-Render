@@ -1,0 +1,648 @@
+{
+  "format": "landscape-studio-scene",
+  "version": 1,
+  "scene": {
+    "render_style": "Original",
+    "terrain": {
+      "visible": true,
+      "preview_grid": false,
+      "base": -0.4,
+      "roughness": 0,
+      "detail": "Classic",
+      "frequency": 1.0,
+      "hills": []
+    },
+    "water": {
+      "visible": true,
+      "level": 0.0,
+      "ripple": 0.16,
+      "ripple_scale": 0.6,
+      "ripple_seed": 0,
+      "reflection": 0.6,
+      "color": [
+        0.02,
+        0.04,
+        0.1
+      ]
+    },
+    "sky": {
+      "horizon": [
+        0.15,
+        0.22,
+        0.38
+      ],
+      "zenith": [
+        0.015,
+        0.025,
+        0.09
+      ],
+      "sun_color": [
+        0.45,
+        0.62,
+        1
+      ],
+      "sun_azimuth": -70,
+      "sun_elevation": 28,
+      "sun_glow": 0.18,
+      "haze": 0.018,
+      "clouds": 0.05,
+      "cloud_seed": 426,
+      "diffuse_fill": 0.15
+    },
+    "camera": {
+      "x": 0,
+      "y": 4,
+      "z": -14,
+      "yaw": 0,
+      "pitch": -6,
+      "fov": 48
+    },
+    "materials": {
+      "grass": [
+        0.18,
+        0.22,
+        0.3
+      ],
+      "stone": [
+        0.48,
+        0.48,
+        0.45
+      ],
+      "sand": [
+        0.65,
+        0.53,
+        0.37
+      ],
+      "rockiness": 0.5,
+      "beach_width": 0.5,
+      "ambient": 0.24,
+      "diffuse": 0.72
+    },
+    "objects": [
+      {
+        "name": "Moonlit Columns 1",
+        "shape": "Cylinder",
+        "cusgon_sides": 6,
+        "visible": true,
+        "position": [
+          4.5,
+          2.5,
+          2
+        ],
+        "scale": [
+          0.55,
+          3,
+          0.55
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "color": [
+          0.55,
+          0.61,
+          0.7
+        ],
+        "material": {
+          "ambient": 0.18,
+          "ambient_color": null,
+          "diffuse": 0.7,
+          "specular": 0.35,
+          "specular_color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "shininess": 64,
+          "metallicity": 0,
+          "reflection": 0.12,
+          "transparency": 0,
+          "transparent_color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "refraction": 1.5,
+          "pattern": "Solid",
+          "pattern_color": [
+            0.48,
+            0.5,
+            0.53
+          ],
+          "pattern_scale": 2.0,
+          "scale_with_object": true,
+          "bump": 0.0
+        }
+      },
+      {
+        "name": "Moonlit Columns 2",
+        "shape": "Cylinder",
+        "cusgon_sides": 6,
+        "visible": true,
+        "position": [
+          -4.5,
+          2.5,
+          2
+        ],
+        "scale": [
+          0.55,
+          3,
+          0.55
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "color": [
+          0.55,
+          0.61,
+          0.7
+        ],
+        "material": {
+          "ambient": 0.18,
+          "ambient_color": null,
+          "diffuse": 0.7,
+          "specular": 0.35,
+          "specular_color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "shininess": 64,
+          "metallicity": 0,
+          "reflection": 0.12,
+          "transparency": 0,
+          "transparent_color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "refraction": 1.5,
+          "pattern": "Solid",
+          "pattern_color": [
+            0.48,
+            0.5,
+            0.53
+          ],
+          "pattern_scale": 2.0,
+          "scale_with_object": true,
+          "bump": 0.0
+        }
+      },
+      {
+        "name": "Moonlit Columns 3",
+        "shape": "Cylinder",
+        "cusgon_sides": 6,
+        "visible": true,
+        "position": [
+          4.5,
+          2.5,
+          7
+        ],
+        "scale": [
+          0.55,
+          3,
+          0.55
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "color": [
+          0.55,
+          0.61,
+          0.7
+        ],
+        "material": {
+          "ambient": 0.18,
+          "ambient_color": null,
+          "diffuse": 0.7,
+          "specular": 0.35,
+          "specular_color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "shininess": 64,
+          "metallicity": 0,
+          "reflection": 0.12,
+          "transparency": 0,
+          "transparent_color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "refraction": 1.5,
+          "pattern": "Solid",
+          "pattern_color": [
+            0.48,
+            0.5,
+            0.53
+          ],
+          "pattern_scale": 2.0,
+          "scale_with_object": true,
+          "bump": 0.0
+        }
+      },
+      {
+        "name": "Moonlit Columns 4",
+        "shape": "Cylinder",
+        "cusgon_sides": 6,
+        "visible": true,
+        "position": [
+          -4.5,
+          2.5,
+          7
+        ],
+        "scale": [
+          0.55,
+          3,
+          0.55
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "color": [
+          0.55,
+          0.61,
+          0.7
+        ],
+        "material": {
+          "ambient": 0.18,
+          "ambient_color": null,
+          "diffuse": 0.7,
+          "specular": 0.35,
+          "specular_color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "shininess": 64,
+          "metallicity": 0,
+          "reflection": 0.12,
+          "transparency": 0,
+          "transparent_color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "refraction": 1.5,
+          "pattern": "Solid",
+          "pattern_color": [
+            0.48,
+            0.5,
+            0.53
+          ],
+          "pattern_scale": 2.0,
+          "scale_with_object": true,
+          "bump": 0.0
+        }
+      },
+      {
+        "name": "Moonlit Columns 5",
+        "shape": "Cylinder",
+        "cusgon_sides": 6,
+        "visible": true,
+        "position": [
+          4.5,
+          2.5,
+          12
+        ],
+        "scale": [
+          0.55,
+          3,
+          0.55
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "color": [
+          0.55,
+          0.61,
+          0.7
+        ],
+        "material": {
+          "ambient": 0.18,
+          "ambient_color": null,
+          "diffuse": 0.7,
+          "specular": 0.35,
+          "specular_color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "shininess": 64,
+          "metallicity": 0,
+          "reflection": 0.12,
+          "transparency": 0,
+          "transparent_color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "refraction": 1.5,
+          "pattern": "Solid",
+          "pattern_color": [
+            0.48,
+            0.5,
+            0.53
+          ],
+          "pattern_scale": 2.0,
+          "scale_with_object": true,
+          "bump": 0.0
+        }
+      },
+      {
+        "name": "Moonlit Columns 6",
+        "shape": "Cylinder",
+        "cusgon_sides": 6,
+        "visible": true,
+        "position": [
+          -4.5,
+          2.5,
+          12
+        ],
+        "scale": [
+          0.55,
+          3,
+          0.55
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "color": [
+          0.55,
+          0.61,
+          0.7
+        ],
+        "material": {
+          "ambient": 0.18,
+          "ambient_color": null,
+          "diffuse": 0.7,
+          "specular": 0.35,
+          "specular_color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "shininess": 64,
+          "metallicity": 0,
+          "reflection": 0.12,
+          "transparency": 0,
+          "transparent_color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "refraction": 1.5,
+          "pattern": "Solid",
+          "pattern_color": [
+            0.48,
+            0.5,
+            0.53
+          ],
+          "pattern_scale": 2.0,
+          "scale_with_object": true,
+          "bump": 0.0
+        }
+      },
+      {
+        "name": "Moonlit Columns 7",
+        "shape": "Cylinder",
+        "cusgon_sides": 6,
+        "visible": true,
+        "position": [
+          4.5,
+          2.5,
+          17
+        ],
+        "scale": [
+          0.55,
+          3,
+          0.55
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "color": [
+          0.55,
+          0.61,
+          0.7
+        ],
+        "material": {
+          "ambient": 0.18,
+          "ambient_color": null,
+          "diffuse": 0.7,
+          "specular": 0.35,
+          "specular_color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "shininess": 64,
+          "metallicity": 0,
+          "reflection": 0.12,
+          "transparency": 0,
+          "transparent_color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "refraction": 1.5,
+          "pattern": "Solid",
+          "pattern_color": [
+            0.48,
+            0.5,
+            0.53
+          ],
+          "pattern_scale": 2.0,
+          "scale_with_object": true,
+          "bump": 0.0
+        }
+      },
+      {
+        "name": "Moonlit Columns 8",
+        "shape": "Cylinder",
+        "cusgon_sides": 6,
+        "visible": true,
+        "position": [
+          -4.5,
+          2.5,
+          17
+        ],
+        "scale": [
+          0.55,
+          3,
+          0.55
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "color": [
+          0.55,
+          0.61,
+          0.7
+        ],
+        "material": {
+          "ambient": 0.18,
+          "ambient_color": null,
+          "diffuse": 0.7,
+          "specular": 0.35,
+          "specular_color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "shininess": 64,
+          "metallicity": 0,
+          "reflection": 0.12,
+          "transparency": 0,
+          "transparent_color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "refraction": 1.5,
+          "pattern": "Solid",
+          "pattern_color": [
+            0.48,
+            0.5,
+            0.53
+          ],
+          "pattern_scale": 2.0,
+          "scale_with_object": true,
+          "bump": 0.0
+        }
+      },
+      {
+        "name": "Moonlit Columns 9",
+        "shape": "Cylinder",
+        "cusgon_sides": 6,
+        "visible": true,
+        "position": [
+          4.5,
+          2.5,
+          22
+        ],
+        "scale": [
+          0.55,
+          3,
+          0.55
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "color": [
+          0.55,
+          0.61,
+          0.7
+        ],
+        "material": {
+          "ambient": 0.18,
+          "ambient_color": null,
+          "diffuse": 0.7,
+          "specular": 0.35,
+          "specular_color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "shininess": 64,
+          "metallicity": 0,
+          "reflection": 0.12,
+          "transparency": 0,
+          "transparent_color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "refraction": 1.5,
+          "pattern": "Solid",
+          "pattern_color": [
+            0.48,
+            0.5,
+            0.53
+          ],
+          "pattern_scale": 2.0,
+          "scale_with_object": true,
+          "bump": 0.0
+        }
+      },
+      {
+        "name": "Moonlit Columns 10",
+        "shape": "Cylinder",
+        "cusgon_sides": 6,
+        "visible": true,
+        "position": [
+          -4.5,
+          2.5,
+          22
+        ],
+        "scale": [
+          0.55,
+          3,
+          0.55
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "color": [
+          0.55,
+          0.61,
+          0.7
+        ],
+        "material": {
+          "ambient": 0.18,
+          "ambient_color": null,
+          "diffuse": 0.7,
+          "specular": 0.35,
+          "specular_color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "shininess": 64,
+          "metallicity": 0,
+          "reflection": 0.12,
+          "transparency": 0,
+          "transparent_color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "refraction": 1.5,
+          "pattern": "Solid",
+          "pattern_color": [
+            0.48,
+            0.5,
+            0.53
+          ],
+          "pattern_scale": 2.0,
+          "scale_with_object": true,
+          "bump": 0.0
+        }
+      }
+    ],
+    "antialiasing": "Regular",
+    "ray_depth": 3,
+    "width": 800,
+    "height": 600
+  }
+}

@@ -1,9 +1,18 @@
+//! BMP rendering and atomic output, with per-job application render distance.
+//! Editor jobs pass their active preference; command-line exports load defaults.
 use crate::{landscape::Renderer, scene::Scene};
 use std::{io, path::Path};
 
 pub fn render(scene: &Scene, path: &Path) -> io::Result<()> {
+    let settings = crate::app_settings::AppSettings::load().map_err(io::Error::other)?;
+    render_with_distance(scene, path, settings.render_distance)
+}
+
+pub fn render_with_distance(scene: &Scene, path: &Path, distance: f32) -> io::Result<()> {
     let (width, height) = (scene.width, scene.height);
-    let rgb = Renderer::new(scene, false).rgb(width, height);
+    let rgb = Renderer::new(scene, false)
+        .with_distance(distance)
+        .rgb(width, height);
     write(path, width, height, |x, y| {
         let start = ((y * width + x) * 3) as usize;
         [rgb[start], rgb[start + 1], rgb[start + 2]]

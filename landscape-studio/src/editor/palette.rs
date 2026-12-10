@@ -62,6 +62,7 @@ impl Editor {
             0.1..=4.0,
         );
         ui.add_space(8.0);
+        self.terrain_generator_ui(ui);
         section(ui, "HILLS");
         ui.horizontal(|ui| {
             if ui
@@ -211,13 +212,18 @@ impl Editor {
         else {
             return;
         };
-        edit_name(ui, &mut object.name);
-        ui.checkbox(&mut object.visible, "Show object");
-        ui.label(format!("Shape: {}", object.shape.label()));
-        if object.shape == Shape::Cusgon {
-            ui.add(egui::Slider::new(&mut object.cusgon_sides, 3..=32).text("Sides"));
-        }
-        ui.add_space(8.0);
+        super::generated_terrain::object_controls(ui, object);
+        egui::CollapsingHeader::new("OBJECT")
+            .default_open(true)
+            .show(ui, |ui| {
+                edit_name(ui, &mut object.name);
+                ui.checkbox(&mut object.visible, "Show object");
+                ui.label(format!("Shape: {}", object.shape.label()));
+                if object.shape == Shape::Cusgon {
+                    ui.add(egui::Slider::new(&mut object.cusgon_sides, 3..=32).text("Sides"));
+                }
+            });
+        ui.add_space(6.0);
         if self.scroll_to_object_material {
             self.object_section = ObjectSection::Material;
             self.scroll_to_object_material = false;
@@ -232,7 +238,7 @@ impl Editor {
                 ui.selectable_value(&mut self.object_section, section, label);
             }
         });
-        ui.add_space(8.0);
+        ui.add_space(6.0);
         if self.object_section == ObjectSection::Material {
             section(ui, "OBJECT MATERIAL");
             ui.menu_button("Apply material preset…", |ui| {
@@ -416,7 +422,18 @@ impl Editor {
         }
         if self.object_section == ObjectSection::Transform {
             section(ui, "POSITION");
-            coordinates(ui, &mut object.position, -100.0..=100.0);
+            for (axis, value) in ["X", "Y", "Z"].into_iter().zip(&mut object.position) {
+                ui.horizontal(|ui| {
+                    ui.add_sized([108.0, 18.0], egui::Label::new(axis));
+                    ui.add(
+                        egui::DragValue::new(value)
+                            .speed(0.02)
+                            .range(-100.0..=100.0)
+                            .max_decimals(3),
+                    )
+                    .on_hover_text("Drag for small adjustments; click to type an exact position.");
+                });
+            }
             ui.add_space(8.0);
             section(ui, "SCALE");
             coordinates(ui, &mut object.scale, 0.1..=16.0);
@@ -452,6 +469,8 @@ impl Editor {
         section(ui, "SKY & FOG");
         color(ui, "Zenith", &mut sky.zenith);
         color(ui, "Horizon", &mut sky.horizon);
+        number(ui, "Diffuse sky fill", &mut sky.diffuse_fill, 0.0..=1.0);
+        ui.small("Sky fill adds unoccluded light. Keep low indoors; 0 preserves classic ambience.");
         number(ui, "Cloud cover", &mut sky.clouds, 0.0..=1.0);
         ui.horizontal(|ui| {
             ui.label("Cloud seed");
@@ -467,6 +486,7 @@ impl Editor {
         number(ui, "Azimuth", &mut sky.sun_azimuth, -180.0..=180.0);
         number(ui, "Elevation", &mut sky.sun_elevation, -12.0..=90.0);
         number(ui, "Glow", &mut sky.sun_glow, 0.0..=1.0);
+        self.lights_palette(ui);
     }
 
     fn water_palette(&mut self, ui: &mut Ui) {
@@ -485,6 +505,7 @@ impl Editor {
             }
         });
         number(ui, "Reflection", &mut water.reflection, 0.0..=1.0);
+        self.surface_material_editor(ui, false);
     }
 
     fn materials_palette(&mut self, ui: &mut Ui) {
@@ -505,6 +526,176 @@ impl Editor {
         section(ui, "LIGHT RESPONSE");
         number(ui, "Ambient", &mut material.ambient, 0.0..=1.0);
         number(ui, "Diffuse", &mut material.diffuse, 0.0..=1.0);
+        self.surface_material_editor(ui, true);
+    }
+
+    /// Edit a terrain or water material using the same MAT format as objects.
+    fn surface_material_editor(&mut self, ui: &mut Ui, terrain: bool) {
+        ui.add_space(12.0);
+        section(
+            ui,
+            if terrain {
+                "TERRAIN TEXTURE"
+            } else {
+                "WATER TEXTURE"
+            },
+        );
+        let current = if terrain {
+            &self.scene.terrain_surface
+        } else {
+            &self.scene.water_surface
+        };
+        let mut enabled = current.is_some();
+        if ui.checkbox(&mut enabled, "Use surface material").changed() {
+            let slot = if terrain {
+                &mut self.scene.terrain_surface
+            } else {
+                &mut self.scene.water_surface
+            };
+            *slot = enabled.then(|| crate::scene::SurfaceMaterial {
+                color: if terrain {
+                    self.scene.materials.grass
+                } else {
+                    self.scene.water.color
+                },
+                material: crate::scene::ObjectMaterial::default(),
+            });
+        }
+        ui.horizontal(|ui| {
+            if ui.button("Load .mat…").clicked()
+                && let Some(path) = rfd::FileDialog::new()
+                    .add_filter("TerraCry material", &["mat"])
+                    .pick_file()
+            {
+                match crate::material_file::load_surface(&path, &self.scene) {
+                    Ok(surface) => {
+                        if terrain {
+                            self.scene.terrain_surface = Some(surface);
+                        } else {
+                            self.scene.water_surface = Some(surface);
+                        }
+                        self.message = format!("Loaded material {}", super::file_name(&path));
+                    }
+                    Err(error) => self.message = format!("Material load failed — {error}"),
+                }
+            }
+            let surface = if terrain {
+                &self.scene.terrain_surface
+            } else {
+                &self.scene.water_surface
+            };
+            if ui
+                .add_enabled(surface.is_some(), egui::Button::new("Save .mat…"))
+                .clicked()
+                && let Some(path) = rfd::FileDialog::new()
+                    .add_filter("TerraCry material", &["mat"])
+                    .set_file_name("material.mat")
+                    .save_file()
+                && let Some(surface) = surface
+            {
+                let path = super::with_extension(path, "mat");
+                match crate::material_file::save_surface(&path, &self.scene, surface) {
+                    Ok(()) => self.message = format!("Saved material {}", super::file_name(&path)),
+                    Err(error) => self.message = format!("Material save failed — {error}"),
+                }
+            }
+        });
+        let slot = if terrain {
+            &mut self.scene.terrain_surface
+        } else {
+            &mut self.scene.water_surface
+        };
+        let Some(surface) = slot else {
+            return;
+        };
+        color(ui, "Base color", &mut surface.color);
+        let material = &mut surface.material;
+        ui.horizontal(|ui| {
+            for (pattern, label) in [
+                (TexturePattern::Solid, "Solid"),
+                (TexturePattern::Checker, "Checker"),
+                (TexturePattern::Marble, "Marble"),
+            ] {
+                ui.selectable_value(&mut material.pattern, pattern, label);
+            }
+        });
+        if material.pattern != TexturePattern::Solid {
+            color(ui, "Second color", &mut material.pattern_color);
+        }
+        texture_scale(ui, &mut material.pattern_scale);
+        ui.horizontal(|ui| {
+            use crate::image_material::Mapping;
+            ui.label("Mapping");
+            egui::ComboBox::from_id_salt(if terrain {
+                "terrain_mapping"
+            } else {
+                "water_mapping"
+            })
+            .selected_text(match material.mapping {
+                Mapping::Planar => "Planar",
+                Mapping::Box => "Box",
+                Mapping::Triplanar => "Triplanar",
+            })
+            .show_ui(ui, |ui| {
+                for (mapping, label) in [
+                    (Mapping::Planar, "Planar"),
+                    (Mapping::Box, "Box"),
+                    (Mapping::Triplanar, "Triplanar"),
+                ] {
+                    ui.selectable_value(&mut material.mapping, mapping, label);
+                }
+            });
+        });
+        if ui.button("Load texture folder…").clicked()
+            && let Some(path) = rfd::FileDialog::new().pick_folder()
+        {
+            match crate::image_material::load_folder(&path, material) {
+                Ok(()) => self.message = "Loaded texture maps".into(),
+                Err(error) => self.message = format!("Texture folder import failed — {error}"),
+            }
+        }
+        for (label, map) in [
+            ("Color", &mut material.image),
+            ("Normal", &mut material.normal_map),
+            ("Roughness", &mut material.roughness_map),
+            ("Height", &mut material.height_map),
+        ] {
+            ui.horizontal(|ui| {
+                if ui.button(format!("Load {label}…")).clicked()
+                    && let Some(path) = rfd::FileDialog::new()
+                        .add_filter("Image", &["png", "jpg", "jpeg"])
+                        .pick_file()
+                {
+                    match crate::image_material::ImageMaterial::load(&path) {
+                        Ok(image) => *map = Some(image),
+                        Err(error) => self.message = format!("Image load failed — {error}"),
+                    }
+                }
+                if map.is_some() && ui.button(format!("Remove {label}")).clicked() {
+                    *map = None;
+                }
+            });
+        }
+        number(
+            ui,
+            "Normal strength",
+            &mut material.normal_strength,
+            0.0..=2.0,
+        );
+        ui.checkbox(&mut material.normal_flip_green, "Flip normal green channel");
+        number(
+            ui,
+            "Height relief",
+            &mut material.height_strength,
+            0.0..=1.0,
+        );
+        number(ui, "Bump", &mut material.bump, 0.0..=1.0);
+        number(ui, "Ambient", &mut material.ambient, 0.0..=1.0);
+        number(ui, "Diffuse", &mut material.diffuse, 0.0..=1.0);
+        number(ui, "Specular", &mut material.specular, 0.0..=1.0);
+        number(ui, "Shininess", &mut material.shininess, 1.0..=256.0);
+        number(ui, "Reflection", &mut material.reflection, 0.0..=1.0);
+        ui.small("Textures repeat in world space. Height maps affect shading, not geometry.");
     }
 
     fn camera_palette(&mut self, ui: &mut Ui) {
@@ -592,10 +783,14 @@ fn coordinates(ui: &mut Ui, values: &mut [f32; 3], range: RangeInclusive<f32>) {
     }
 }
 
-fn color(ui: &mut Ui, label: &str, rgb: &mut [f32; 3]) {
+pub(super) fn color(ui: &mut Ui, label: &str, rgb: &mut [f32; 3]) {
     ui.horizontal(|ui| {
         ui.add_sized([108.0, 18.0], egui::Label::new(label));
-        ui.color_edit_button_rgb(rgb);
+        // The widget converts through HSV even when idle; commit only user edits.
+        let mut edited = *rgb;
+        if ui.color_edit_button_rgb(&mut edited).changed() {
+            *rgb = edited;
+        }
     });
 }
 

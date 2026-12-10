@@ -16,6 +16,7 @@ try {
     New-Item -ItemType Directory -Force (Join-Path $output 'landscape'), (Join-Path $output 'materials') | Out-Null
     Copy-Item "target/$Target/release/$exe" (Join-Path $output $exe) -Force
     Copy-Item 'landscape/*.template.terra' (Join-Path $output 'landscape') -Force
+    Copy-Item 'landscape/*.template.png' (Join-Path $output 'landscape') -Force
     Copy-Item 'materials/*.template.mat' (Join-Path $output 'materials') -Force
     Write-Host "Release folder: $output"
 } finally { Pop-Location }

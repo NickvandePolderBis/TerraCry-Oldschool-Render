@@ -1,6 +1,10 @@
 //! CPU ray tracer for terrain, objects, atmosphere and reflective water.
 //! Preview uses reduced sampling; export supports adaptive or full antialiasing.
 mod cylinder;
+mod generated_terrain;
+mod lighting;
+mod sky_irradiance;
+mod terrain_bounds;
 mod terrain_cache;
 use std::sync::OnceLock;
 use terrain_cache::TerrainCache;
@@ -121,14 +125,21 @@ impl View {
 
 pub struct Renderer<'a> {
     scene: &'a Scene,
+    render_distance: f32,
     terrain_cache: OnceLock<TerrainCache>,
+    sky_irradiance: OnceLock<sky_irradiance::SkyIrradiance>,
     terrain_bounds: (f32, f32),
+    terrain_detail_bounds: (f32, f32),
+    terrain_interval_skip: bool,
+    flat_terrain: bool,
+    smooth_terrain_slope: Option<f32>,
     view: View,
     sun: Vec3,
     step: f32,
     preview_grid: bool,
     preview: bool,
     objects: Vec<(usize, Shape, ObjectTransform)>,
+    generated_meshes: Vec<OnceLock<generated_terrain::TerrainMesh>>,
 }
 
 impl<'a> Renderer<'a> {
@@ -137,8 +148,26 @@ impl<'a> Renderer<'a> {
         let (se, ce) = scene.sky.sun_elevation.to_radians().sin_cos();
         Self {
             scene,
+            generated_meshes: (0..scene.objects.len()).map(|_| OnceLock::new()).collect(),
+            render_distance: crate::app_settings::AppSettings::default().render_distance,
             terrain_cache: OnceLock::new(),
+            sky_irradiance: OnceLock::new(),
             terrain_bounds: scene.terrain.height_bounds(),
+            terrain_detail_bounds: terrain_bounds::detail_bounds(&scene.terrain),
+            terrain_interval_skip: true,
+            smooth_terrain_slope: (scene.terrain.roughness == 0.0
+                && scene.terrain.sculpt.iter().all(|&h| h == 0.0))
+            .then(|| {
+                scene
+                    .terrain
+                    .hills
+                    .iter()
+                    .map(|h| 0.86 * h.height.abs() / h.width.min(h.depth))
+                    .sum()
+            }),
+            flat_terrain: scene.terrain.roughness == 0.0
+                && scene.terrain.hills.is_empty()
+                && scene.terrain.sculpt.iter().all(|&h| h == 0.0),
             view: View::new(scene.camera),
             sun: Vec3(sa * ce, se, ca * ce),
             step: if preview { 0.48 } else { 0.18 },
@@ -152,6 +181,17 @@ impl<'a> Renderer<'a> {
                 .map(|(index, object)| (index, object.shape, ObjectTransform::new(object)))
                 .collect(),
         }
+    }
+
+    /// Override reach for this render job, keeping worker threads independent.
+    pub fn with_distance(mut self, distance: f32) -> Self {
+        if distance.is_finite() {
+            self.render_distance = distance.clamp(
+                crate::app_settings::MIN_DISTANCE,
+                crate::app_settings::MAX_DISTANCE,
+            );
+        }
+        self
     }
 
     /// Render a fast center-sampled image, then supersample selected export pixels.
@@ -236,15 +276,15 @@ impl<'a> Renderer<'a> {
             return self.sky(ray);
         }
         let water = self.water_distance(origin, ray);
-        let limit = water.min(105.0);
+        let limit = water.min(self.render_distance);
         let object = self.closest_object(origin, ray, limit);
         let distance = object.map_or(limit, |(_, distance, _)| distance);
 
         if let Some(hit) = self.terrain_hit(origin, ray, distance) {
             let point = origin + ray * hit;
-            let mut ground = self.ground(point);
+            let footprint = 2.0 * self.view.scale * hit / height.max(1) as f32;
+            let mut ground = self.ground(point, footprint, ray * -1.0);
             if self.preview_grid && depth == 0 {
-                let footprint = 2.0 * self.view.scale * hit / height as f32;
                 ground = ground.mix(
                     Vec3(0.30, 0.36, 0.39),
                     grid_opacity(point, hit, footprint, ray.1.abs()),
@@ -262,7 +302,22 @@ impl<'a> Renderer<'a> {
             let base = if let Some(image) = &material.image {
                 sample_projections(image, &projections)
             } else {
-                Vec3::from(object.color).mix(material.pattern_color.into(), texture)
+                let mut color = Vec3::from(object.color);
+                if let Some(recipe) = &object.terrain
+                    && recipe.layer_colors
+                {
+                    color = generated_terrain::layer_color(
+                        recipe,
+                        color,
+                        transform.texture_point(point, true),
+                        outward_normal.dot(transform.axes[1]),
+                        self.scene
+                            .water
+                            .visible
+                            .then_some((point.1 - self.scene.water.level) / object.scale[1]),
+                    );
+                }
+                color.mix(material.pattern_color.into(), texture)
             };
             let normal = bump_normal(material, transform, point, outward_normal);
             let normal = mapped_normal(material, &projections, normal);
@@ -275,13 +330,11 @@ impl<'a> Renderer<'a> {
                 });
             let entering = ray.dot(outward_normal) < 0.0;
             let facing = if entering { normal } else { normal * -1.0 };
-            let direct = normal.dot(self.sun).max(0.0) * self.light_visibility(point, normal);
-            let reflected_light = normal * (2.0 * normal.dot(self.sun)) - self.sun;
-            let highlight = reflected_light.dot(ray * -1.0).max(0.0).powf(shininess)
-                * material.specular
-                * direct.signum();
+            let (diffuse_light, specular_light) =
+                self.direct_lighting(point, normal, outward_normal, ray * -1.0, shininess);
             let ambient_color = material.ambient_color.map_or(base, Vec3::from);
-            let surface = ambient_color * material.ambient + base * (material.diffuse * direct);
+            let surface = ambient_color * material.ambient
+                + base.tint(diffuse_light + self.sky_fill(normal)) * material.diffuse;
 
             let reflected_ray = (ray - facing * (2.0 * ray.dot(facing))).normalized();
             let eta = if entering {
@@ -298,8 +351,8 @@ impl<'a> Renderer<'a> {
             };
             let remaining = 1.0 - material.reflection;
             let mut color = surface * (remaining * (1.0 - material.transparency))
-                + Vec3::from(self.scene.sky.sun_color).tint(material.specular_color.into())
-                    * (highlight * remaining);
+                + specular_light.tint(material.specular_color.into())
+                    * (material.specular * remaining);
             if reflection > 0.0 {
                 let reflected_color =
                     self.trace(point + facing * BIAS, reflected_ray, depth + 1, height);
@@ -325,20 +378,35 @@ impl<'a> Renderer<'a> {
             // Approximate the surface footprint so distant fine ripples fade
             // before they become subpixel noise.
             let footprint = 2.0 * self.view.scale * water / (height as f32 * ray.1.abs().max(0.15));
-            let normal = self.water_normal(point, footprint);
+            let mut normal = self.water_normal(point, footprint);
+            let mut water_color = Vec3::from(self.scene.water.color);
+            let mut water_reflection = self.scene.water.reflection;
+            let mut water_shininess = 180.0;
+            let mut water_specular = 0.35;
+            let mut water_specular_color = Vec3(1.0, 1.0, 1.0);
+            if let Some(surface) = &self.scene.water_surface {
+                let (base, mapped) = surface_texture(surface, point, normal);
+                water_color = base;
+                normal = mapped;
+                water_reflection = surface.material.reflection;
+                water_shininess = surface_shininess(surface, point, normal);
+                water_specular = surface.material.specular;
+                water_specular_color = surface.material.specular_color.into();
+            }
             let reflected = (ray - normal * (2.0 * ray.dot(normal))).normalized();
             let fresnel = 0.28 + 0.72 * (1.0 - ray.dot(normal).abs().min(1.0)).powi(4);
             let reflection = self.trace(point + reflected * BIAS, reflected, depth + 1, height);
-            let surface = Vec3::from(self.scene.water.color)
-                .mix(reflection, self.scene.water.reflection * fresnel);
-            // A narrow sun highlight catches individual ripple facets.
-            let highlight = if self.sun.1 > 0.0 {
-                reflected.dot(self.sun).max(0.0).powi(180) * 0.35
-            } else {
-                0.0
-            };
+            let surface = water_color.mix(reflection, water_reflection * fresnel);
+            // Keep the classic narrow glint, now shadowed and shared by lamps.
+            let (_, highlight) = self.direct_lighting(
+                point,
+                normal,
+                Vec3(0.0, 1.0, 0.0),
+                ray * -1.0,
+                water_shininess,
+            );
             self.haze(
-                surface + Vec3::from(self.scene.sky.sun_color) * highlight,
+                surface + highlight.tint(water_specular_color) * water_specular,
                 water,
             )
         } else {
@@ -349,9 +417,10 @@ impl<'a> Renderer<'a> {
     pub fn pick_object(&self, screen: [f32; 2], wireframe: bool) -> Option<usize> {
         let ray = self.view.screen_ray(screen);
         let limit = if wireframe {
-            105.0
+            self.render_distance
         } else {
-            self.water_distance(self.view.origin, ray).min(105.0)
+            self.water_distance(self.view.origin, ray)
+                .min(self.render_distance)
         };
         let (index, distance, _) = self.closest_object(self.view.origin, ray, limit)?;
         if wireframe || self.terrain_hit(self.view.origin, ray, distance).is_none() {
@@ -378,14 +447,10 @@ impl<'a> Renderer<'a> {
         mut limit: f32,
     ) -> Option<(usize, f32, Vec3)> {
         let mut closest = None;
-        for &(index, shape, transform) in &self.objects {
-            if let Some((distance, normal)) = object_hit(
-                shape,
-                self.scene.objects[index].cusgon_sides,
-                transform,
-                origin,
-                ray,
-            ) && distance < limit
+        for &(index, _, transform) in &self.objects {
+            if let Some((distance, normal)) =
+                self.instance_hit(index, transform, origin, ray, limit)
+                && distance < limit
             {
                 limit = distance;
                 closest = Some((index, distance, normal));
@@ -394,10 +459,37 @@ impl<'a> Renderer<'a> {
         closest
     }
 
+    /// One object intersection path for picking, camera rays and all shadows.
+    fn instance_hit(
+        &self,
+        index: usize,
+        transform: ObjectTransform,
+        origin: Vec3,
+        ray: Vec3,
+        limit: f32,
+    ) -> Option<(f32, Vec3)> {
+        let object = &self.scene.objects[index];
+        if object.shape == Shape::Terrain {
+            let recipe = object.terrain.as_ref()?;
+            let mesh = self.generated_meshes[index]
+                .get_or_init(|| generated_terrain::TerrainMesh::new(recipe));
+            mesh.intersect(transform, origin, ray, limit)
+        } else {
+            object_hit(object.shape, object.cusgon_sides, transform, origin, ray)
+        }
+    }
+
     fn sky(&self, ray: Vec3) -> Vec3 {
         let settings = &self.scene.sky;
-        let gradient = ray.1.clamp(0.0, 1.0).powf(0.58);
         let glow = ray.dot(self.sun).max(0.0);
+        self.sky_background(ray)
+            + Vec3::from(settings.sun_color) * (settings.sun_glow * glow.powi(20) + glow.powi(1400))
+    }
+
+    /// Broad sky/cloud radiance, excluding the separately evaluated sun and halo.
+    fn sky_background(&self, ray: Vec3) -> Vec3 {
+        let settings = &self.scene.sky;
+        let gradient = ray.1.clamp(0.0, 1.0).powf(0.58);
         let horizon = Vec3::from(settings.horizon);
         let mut color = horizon.mix(settings.zenith.into(), gradient);
         if settings.clouds > 0.0 && ray.1 > 0.0 {
@@ -424,8 +516,7 @@ impl<'a> Renderer<'a> {
                 color = color.mix(cloud_color, density * horizon_fade * 0.92);
             }
         }
-        let sun = Vec3::from(settings.sun_color);
-        color + sun * (settings.sun_glow * glow.powi(20) + glow.powi(1400))
+        color
     }
 
     fn haze(&self, color: Vec3, distance: f32) -> Vec3 {
@@ -467,8 +558,16 @@ impl<'a> Renderer<'a> {
         Vec3(-slope_x * strength, 1.0, -slope_z * strength).normalized()
     }
 
-    /// Cache intersection samples only in previews; exports retain exact detail.
+    /// Share cached preview heights for intersections and normals; exports stay procedural.
     fn terrain_height(&self, x: f32, z: f32) -> f32 {
+        if self.flat_terrain {
+            return self.scene.terrain.base;
+        }
+        // A handful of smooth Gaussian hills is cheaper to evaluate directly
+        // than initializing distant preview tiles for reflected/shadow rays.
+        if self.smooth_terrain_slope.is_some() {
+            return self.scene.terrain.height_at(x, z);
+        }
         if self.preview {
             self.terrain_cache
                 .get_or_init(|| {
@@ -488,6 +587,14 @@ impl<'a> Renderer<'a> {
         let terrain = &self.scene.terrain;
         if !terrain.visible {
             return None;
+        }
+        // Flat scenes need one plane intersection, without marching or cache tiles.
+        if self.flat_terrain {
+            if ray.1.abs() < 1e-8 {
+                return None;
+            }
+            let distance = (terrain.base - origin.1) / ray.1;
+            return (distance > 0.001 && distance < limit).then_some(distance);
         }
         // Intersect the ray with a conservative vertical interval first. Most
         // sky rays never enter it, so they need no procedural terrain samples.
@@ -512,8 +619,27 @@ impl<'a> Renderer<'a> {
             point.1 > self.terrain_height(point.0, point.2)
         };
         let started_above = above_ground(previous);
+        let mut next_bound_check = previous;
         while previous < limit {
-            let distance = (previous + self.step).min(limit);
+            if self.terrain_interval_skip && previous >= next_bound_check {
+                // Reject a whole segment only when the terrain cannot cross it.
+                let end = (previous + self.step * 32.0).min(limit);
+                next_bound_check = end;
+                if self.terrain_segment_empty(origin, ray, previous, end, started_above) {
+                    previous = end;
+                    continue;
+                }
+            }
+            // Gaussian hill gradients are bounded by .86*height/min(width,depth).
+            // Use this bound to skip empty space; retain the normal fine step
+            // close to the surface. The sqrt(2) covers cached bilinear slopes.
+            let advance = self.smooth_terrain_slope.map_or(self.step, |slope| {
+                let p = origin + ray * previous;
+                let clearance = (p.1 - self.terrain_height(p.0, p.2)).abs();
+                let rate = ray.1.abs() + 1.415 * slope * (ray.0 * ray.0 + ray.2 * ray.2).sqrt();
+                (clearance / rate.max(1e-8) * 0.8).max(self.step)
+            });
+            let distance = (previous + advance).min(limit);
             if above_ground(distance) != started_above {
                 let (mut near, mut far) = (previous, distance);
                 for _ in 0..6 {
@@ -531,48 +657,22 @@ impl<'a> Renderer<'a> {
         None
     }
 
-    fn light_visibility(&self, point: Vec3, normal: Vec3) -> f32 {
-        if normal.dot(self.sun) <= 0.0 || self.sun.1 <= 0.0 {
-            return 0.0;
-        }
-        let origin = point + normal * 0.03;
-        if self.scene.terrain.visible
-            && (1..=30).any(|step| {
-                let sample = origin + self.sun * (step as f32 * 2.0);
-                sample.1 < self.terrain_height(sample.0, sample.2)
-            })
-        {
-            return 0.0;
-        }
-        self.objects
-            .iter()
-            .fold(1.0, |visibility, &(index, shape, transform)| {
-                if object_hit(
-                    shape,
-                    self.scene.objects[index].cusgon_sides,
-                    transform,
-                    origin,
-                    self.sun,
-                )
-                .is_some_and(|(distance, _)| distance < 105.0)
-                {
-                    visibility * self.scene.objects[index].material.transparency
-                } else {
-                    visibility
-                }
-            })
-    }
-
-    fn ground(&self, point: Vec3) -> Vec3 {
+    fn ground(&self, point: Vec3, footprint: f32, view: Vec3) -> Vec3 {
         let Vec3(x, y, z) = point;
-        let step = 0.06;
+        // Filter subpixel slopes and shade the same surface used for intersections.
+        let step = if self.preview {
+            footprint.max(0.2)
+        } else {
+            0.06
+        };
         let terrain = &self.scene.terrain;
         let height = |x: f32, z: f32| {
-            terrain.height_at(x, z)
+            self.terrain_height(x, z)
                 + terrain
                     .detail
                     .surface_detail(x * terrain.frequency, z * terrain.frequency)
                     * terrain.roughness
+                    * (1.0 - smoothstep(0.1, 0.6, footprint * terrain.frequency))
         };
         let normal = Vec3(
             height(x - step, z) - height(x + step, z),
@@ -589,9 +689,62 @@ impl<'a> Renderer<'a> {
             1.0
         };
         let land = Vec3::from(material.grass).mix(material.stone.into(), rockiness);
-        let direct = normal.dot(self.sun).max(0.0) * self.light_visibility(point, normal);
-        Vec3::from(material.sand).mix(land, shore) * (material.ambient + material.diffuse * direct)
+        if let Some(surface) = &self.scene.terrain_surface {
+            let (base, mapped) = surface_texture(surface, point, normal);
+            let (diffuse, specular) = self.direct_lighting(
+                point,
+                mapped,
+                normal,
+                view,
+                surface_shininess(surface, point, normal),
+            );
+            let ambient = surface.material.ambient_color.map_or(base, Vec3::from);
+            return ambient * surface.material.ambient
+                + base.tint(diffuse + self.sky_fill(mapped)) * surface.material.diffuse
+                + specular.tint(surface.material.specular_color.into())
+                    * surface.material.specular;
+        }
+        let (diffuse, _) = self.direct_lighting(point, normal, normal, normal, 1.0);
+        let base = Vec3::from(material.sand).mix(land, shore);
+        base * material.ambient + base.tint(diffuse + self.sky_fill(normal)) * material.diffuse
     }
+}
+
+/// Sample a reusable surface material in world space with the same projections as objects.
+fn surface_texture(
+    surface: &crate::scene::SurfaceMaterial,
+    point: Vec3,
+    normal: Vec3,
+) -> (Vec3, Vec3) {
+    let material = &surface.material;
+    let object = Object::new(Shape::Box, [0.0; 3]);
+    let transform = ObjectTransform::new(&object);
+    let projections = image_projections(material, transform, point, normal);
+    let base = material.image.as_ref().map_or_else(
+        || {
+            Vec3::from(surface.color).mix(
+                material.pattern_color.into(),
+                texture_value(material, point),
+            )
+        },
+        |image| sample_projections(image, &projections),
+    );
+    let bumped = bump_normal(material, transform, point, normal);
+    (base, mapped_normal(material, &projections, bumped))
+}
+
+/// Object-compatible roughness maps control the width of surface highlights.
+fn surface_shininess(surface: &crate::scene::SurfaceMaterial, point: Vec3, normal: Vec3) -> f32 {
+    let material = &surface.material;
+    material
+        .roughness_map
+        .as_ref()
+        .map_or(material.shininess, |map| {
+            let transform = ObjectTransform::new(&Object::new(Shape::Box, [0.0; 3]));
+            let projections = image_projections(material, transform, point, normal);
+            let roughness = sample_projections(map, &projections).0.clamp(0.04, 1.0);
+            (2.0 / roughness.powi(4) - 2.0).clamp(1.0, 256.0)
+        })
 }
 
 /// Smoothly interpolate from zero to one between two thresholds.
@@ -769,6 +922,18 @@ fn object_hit(
     origin: Vec3,
     ray: Vec3,
 ) -> Option<(f32, Vec3)> {
+    // Conservative sphere rejection avoids expensive primitive work for rays
+    // that miss the object. Keep off-camera objects available to reflected and
+    // shadow rays. Bean lobes extend slightly beyond the unit cube.
+    let offset = transform.center - origin;
+    let radius_squared = transform.scale.dot(transform.scale) * 1.44;
+    let along = offset.dot(ray);
+    let ray_squared = ray.dot(ray);
+    if along < 0.0 && offset.dot(offset) > radius_squared
+        || offset.dot(offset) - along * along / ray_squared > radius_squared
+    {
+        return None;
+    }
     let local_origin = transform.local_direction(origin - transform.center);
     let local_ray = transform.local_direction(ray);
     if matches!(shape, Shape::Cylinder | Shape::Disc) {
@@ -944,6 +1109,7 @@ fn shape_field(shape: Shape, sides: u8, p: Vec3) -> f32 {
             }
             edge.max(p.1.abs() - 0.16)
         }
+        Shape::Torus => ((radial - 0.7).powi(2) + p.1 * p.1).sqrt() - 0.3,
         Shape::Bean => {
             // Two overlapping lobes form a soft, asymmetric bean silhouette.
             let a = Vec3(p.0 + 0.35, p.1 - 0.15, p.2)
@@ -973,8 +1139,21 @@ fn shape_hit(
     if speed < 1e-8 {
         return None;
     }
-    let mut t = 0.002;
+    // Every marched primitive fits inside this local sphere. Start at its
+    // entrance and stop at its exit, including rays passing through torus holes.
+    let bound = 1.8_f32;
+    let b = origin.dot(ray);
+    let discriminant = b * b - speed * speed * (origin.dot(origin) - bound * bound);
+    if discriminant < 0.0 {
+        return None;
+    }
+    let root = discriminant.sqrt();
+    let mut t = ((-b - root) / (speed * speed)).max(0.002);
+    let end = (-b + root) / (speed * speed);
     for _ in 0..256 {
+        if t > end {
+            break;
+        }
         let p = origin + ray * t;
         let field = shape_field(shape, sides, p);
         if field.abs() < 0.0005 {
@@ -993,7 +1172,7 @@ fn shape_hit(
             ));
         }
         t += (field.abs() * 0.7 / speed).max(0.0005);
-        if t > 250.0 {
+        if t > crate::app_settings::MAX_DISTANCE {
             break;
         }
     }

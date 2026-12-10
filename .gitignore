@@ -4,6 +4,11 @@ Thumbs.db
 
 # Rust build output
 /target/
+/landscape-studio/target/
+
+# Generated release packages and default render output
+/landscape-studio/dist/
+/landscape-studio/landscape.bmp
 
 # Editor temporary files
 *.swp
@@ -12,4 +17,7 @@ Thumbs.db
 
 # Local reference material
 CB 5 Original Reference
+/research
+/Personal Storage
+Launch TerraCry Admin.command
 AGENTS.md

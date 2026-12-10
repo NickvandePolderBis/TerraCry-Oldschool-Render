@@ -1,6 +1,7 @@
 //! Scene file serialization and validation.
 //!
-//! Reads and writes versioned scene documents and checks ranges before use.
+//! Reads legacy version 1 JSON and compact version 2 JSON with shared PNG assets.
+//! Saves atomically, streams JSON output and validates all restored scene values.
 use super::*;
 use std::{
     fs::File,
@@ -14,17 +15,24 @@ struct SceneFile {
     format: Option<String>,
     version: u32,
     scene: Scene,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    textures: Vec<texture_storage::TextureAsset>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    texture_bindings: Vec<texture_storage::TextureBinding>,
 }
+
+// Accommodate existing pretty-printed pixel arrays, including the 86 MiB Orbs
+// document. New texture assets are additionally bounded before PNG decoding.
+const MAX_SCENE_BYTES: u64 = 512 * 1024 * 1024;
 
 impl Scene {
     pub fn open(path: &Path) -> io::Result<Self> {
-        const MAX_SCENE_BYTES: u64 = 512 * 1024;
         let file = File::open(path)?;
         if file.metadata()?.len() > MAX_SCENE_BYTES {
-            return Err(io::Error::other("Scene file exceeds 512 KiB"));
+            return Err(io::Error::other("Scene file exceeds 512 MiB"));
         }
         let input = BufReader::new(file).take(MAX_SCENE_BYTES + 1);
-        let document: SceneFile = serde_json::from_reader(input).map_err(io::Error::other)?;
+        let mut document: SceneFile = serde_json::from_reader(input).map_err(io::Error::other)?;
         if document
             .format
             .as_deref()
@@ -32,11 +40,22 @@ impl Scene {
         {
             return Err(io::Error::other("Unsupported scene format"));
         }
-        if document.version != 1 {
+        if !matches!(document.version, 1 | 2) {
             return Err(io::Error::other(format!(
                 "Unsupported scene version {}",
                 document.version
             )));
+        }
+        if document.version == 1 {
+            if !document.textures.is_empty() || !document.texture_bindings.is_empty() {
+                return Err(io::Error::other("Texture assets require scene version 2"));
+            }
+        } else {
+            texture_storage::unpack(
+                &mut document.scene,
+                document.textures,
+                document.texture_bindings,
+            )?;
         }
         document.scene.validate()?;
         Ok(document.scene)
@@ -44,18 +63,21 @@ impl Scene {
 
     pub fn save(&self, path: &Path) -> io::Result<()> {
         self.validate()?;
+        let mut scene = self.clone();
+        let (textures, texture_bindings) = texture_storage::pack(&mut scene)?;
         let document = SceneFile {
             format: path
                 .extension()
                 .and_then(|extension| extension.to_str())
                 .filter(|extension| extension.eq_ignore_ascii_case("terra"))
                 .map(|_| "landscape-studio-scene".into()),
-            version: 1,
-            scene: self.clone(),
+            version: 2,
+            scene,
+            textures,
+            texture_bindings,
         };
-        let bytes = serde_json::to_vec_pretty(&document).map_err(io::Error::other)?;
         crate::file_output::write(path, |writer| {
-            writer.write_all(&bytes)?;
+            serde_json::to_writer_pretty(&mut *writer, &document).map_err(io::Error::other)?;
             writer.write_all(b"\n")
         })
     }
@@ -77,9 +99,15 @@ impl Scene {
                     && (0.25..=32.0).contains(&h.depth)
                     && (-24.0..=40.0).contains(&h.height)
             })
+            && self.lights.len() <= MAX_LIGHTS
+            && self.lights.iter().all(PointLight::valid)
             && self.objects.len() <= MAX_ITEMS
             && self.objects.iter().all(|o| {
-                [
+                (match (&o.terrain, o.shape) {
+                    (Some(recipe), Shape::Terrain) => recipe.valid(),
+                    (None, Shape::Terrain) | (Some(_), _) => false,
+                    (None, _) => true,
+                }) && [
                     &o.material.image,
                     &o.material.normal_map,
                     &o.material.roughness_map,
@@ -113,6 +141,7 @@ impl Scene {
             && (-15.0..=15.0).contains(&self.water.level)
             && (0.1..=4.0).contains(&self.water.ripple_scale)
             && (0.01..=5.0).contains(&self.materials.beach_width)
+            && (0.0..=1.0).contains(&self.sky.diffuse_fill)
             && (0.0..=0.15).contains(&self.sky.haze)
             && (-180.0..=180.0).contains(&self.sky.sun_azimuth)
             && (-12.0..=90.0).contains(&self.sky.sun_elevation);
@@ -157,6 +186,16 @@ impl Scene {
                 "Scene contains invalid material or environment values",
             ));
         }
+        for surface in [&self.terrain_surface, &self.water_surface]
+            .into_iter()
+            .flatten()
+        {
+            crate::material_file::validate_surface(self, surface)?;
+        }
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "../../Testing/unit/scene_storage.rs"]
+mod tests;

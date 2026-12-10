@@ -47,6 +47,8 @@ builds; compatibility with Windows XP is not provided or tested.
 
 Copy the entire `dist/<target>` folder when moving the application: `landscape/`
 contains the scene templates and `materials/` contains the material templates.
+Keep the `.template.png` gallery previews beside the matching `.template.terra`
+documents; both build scripts include them.
 The editor reads scene templates from beside the executable. The materials can
 be loaded using **Load .mat**. Editing those copies affects that release folder.
 Re-running the script replaces matching executable and template files in the

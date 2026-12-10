@@ -1,9 +1,13 @@
 //! Editor state, document actions, navigation and background preview jobs.
 //!
 //! Palette controls, viewport drawing, theme and tests live in separate modules.
+mod generated_terrain;
 mod home;
+mod lighting;
 mod object_library;
 mod palette;
+mod settings;
+mod settings_icon;
 mod theme;
 use theme::{apply_theme, panel_frame, section, tool_button};
 mod viewport;
@@ -11,6 +15,7 @@ mod viewport;
 use crate::{
     bitmap,
     landscape::Renderer,
+    launch::AppMode,
     scene::{Camera, Scene, Shape},
 };
 use eframe::egui::{
@@ -65,6 +70,7 @@ enum Action {
 }
 
 pub struct Editor {
+    app_mode: AppMode,
     scene: Scene,
     snapshot: Scene,
     saved: Scene,
@@ -72,6 +78,7 @@ pub struct Editor {
     palette: Palette,
     mode: ViewMode,
     hill: Option<usize>,
+    terrain_generator: generated_terrain::GeneratorState,
     object: Option<usize>,
     brush_radius: f32,
     brush_strength: f32,
@@ -96,19 +103,40 @@ pub struct Editor {
     show_home: bool,
     show_settings: bool,
     show_templates: bool,
+    selected_template: usize,
+    template_previews: Vec<Option<TextureHandle>>,
+    templates: Vec<crate::scene_templates::Template>,
+    templates_loaded: bool,
+    template_preview_attempted: Vec<bool>,
+    template_preview_job: Option<Receiver<(PathBuf, Option<egui::ColorImage>)>>,
     app_theme: home::AppTheme,
+    render_distance: f32,
+    settings_category: settings::Category,
+    settings_search: String,
+    settings_error: String,
 }
 
 impl Editor {
+    #[cfg(test)]
     pub fn new(ctx: &Context) -> Self {
-        apply_theme(ctx, home::AppTheme::Green);
+        Self::with_mode(ctx, AppMode::Standard)
+    }
+
+    /// Capture the launch mode for the entire editor session.
+    pub fn with_mode(ctx: &Context, app_mode: AppMode) -> Self {
+        let (defaults, settings_error) = match crate::app_settings::AppSettings::load() {
+            Ok(settings) => (settings, String::new()),
+            Err(error) => (crate::app_settings::AppSettings::default(), error),
+        };
+        apply_theme(ctx, defaults.theme);
         let scene = Scene::blank();
         let preview = ctx.load_texture(
             "rendered landscape",
-            preview_image(&scene, 232.0, 174.0),
+            preview_image_with_distance(&scene, 232.0, 174.0, defaults.render_distance),
             TextureOptions::LINEAR,
         );
         Self {
+            app_mode,
             snapshot: scene.clone(),
             saved: scene.clone(),
             scene,
@@ -116,6 +144,7 @@ impl Editor {
             palette: Palette::Terrain,
             mode: ViewMode::Rendered,
             hill: None,
+            terrain_generator: generated_terrain::GeneratorState::default(),
             object: None,
             brush_radius: 5.0,
             brush_strength: 0.9,
@@ -140,7 +169,17 @@ impl Editor {
             show_home: true,
             show_settings: false,
             show_templates: false,
-            app_theme: home::AppTheme::Green,
+            selected_template: 0,
+            template_previews: Vec::new(),
+            templates: Vec::new(),
+            templates_loaded: false,
+            template_preview_attempted: Vec::new(),
+            template_preview_job: None,
+            app_theme: defaults.theme,
+            render_distance: defaults.render_distance,
+            settings_category: settings::Category::Performance,
+            settings_search: String::new(),
+            settings_error,
         }
     }
 
@@ -157,11 +196,14 @@ impl Editor {
                             .strong()
                             .size(16.0),
                     );
+                    if self.app_mode.is_admin() {
+                        ui.label(RichText::new("ADMIN").color(GREEN).strong());
+                    }
                     ui.add_space(12.0);
                     if ui.button("Home").clicked() {
                         *action = Some(Action::Home);
                     }
-                    if ui.button("Settings…").clicked() {
+                    if settings_icon::button(ui).clicked() {
                         self.show_settings = true;
                     }
                     ui.label(RichText::new(self.document_title()).color(PAPER).size(12.0));
@@ -529,8 +571,9 @@ impl Editor {
                 {
                     let path = with_extension(path, "bmp");
                     let scene = self.scene.clone();
+                    let distance = self.render_distance;
                     self.export_job = Some(background_job(ctx, move || {
-                        bitmap::render(&scene, &path)?;
+                        bitmap::render_with_distance(&scene, &path, distance)?;
                         Ok(path)
                     }));
                 }
@@ -570,8 +613,9 @@ impl Editor {
         if self.preview_job.is_none() && self.preview_dirty {
             self.preview_dirty = false;
             let scene = self.scene.clone();
+            let distance = self.render_distance;
             self.preview_job = Some(background_job(ctx, move || {
-                preview_image(&scene, 520.0, 390.0)
+                preview_image_with_distance(&scene, 520.0, 390.0, distance)
             }));
         }
         if let Some(job) = &self.export_job {
@@ -598,7 +642,6 @@ impl eframe::App for Editor {
             return;
         }
         self.update_jobs(ctx);
-        self.settings_window(ctx);
         let mut action = None;
         self.camera_navigation = false;
         if ctx.input(|input| input.viewport().close_requested())
@@ -614,7 +657,8 @@ impl eframe::App for Editor {
         self.inspector(ctx);
         self.viewport(ctx);
         self.object_library(ctx);
-        if action.is_none() {
+        self.settings_window(ctx);
+        if action.is_none() && !self.show_settings {
             action = keyboard_action(ctx, self.camera_navigation);
         }
         let keyboard_edit = !ctx.wants_keyboard_input();
@@ -672,11 +716,18 @@ fn with_extension(mut path: PathBuf, extension: &str) -> PathBuf {
     path
 }
 
-fn preview_image(scene: &Scene, max_width: f32, max_height: f32) -> egui::ColorImage {
+fn preview_image_with_distance(
+    scene: &Scene,
+    max_width: f32,
+    max_height: f32,
+    distance: f32,
+) -> egui::ColorImage {
     let scale = (max_width / scene.width as f32).min(max_height / scene.height as f32);
     let width = ((scene.width as f32 * scale).round() as u32).max(1);
     let height = ((scene.height as f32 * scale).round() as u32).max(1);
-    let rgb = Renderer::new(scene, true).rgb(width, height);
+    let rgb = Renderer::new(scene, true)
+        .with_distance(distance)
+        .rgb(width, height);
     egui::ColorImage::from_rgb([width as usize, height as usize], &rgb)
 }
 
