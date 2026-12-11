@@ -18,14 +18,21 @@ struct Node {
 }
 
 pub(super) struct TerrainMesh {
-    field: HeightField,
+    field: std::sync::Arc<HeightField>,
     normals: Vec<Vec3>,
     nodes: Vec<Node>,
 }
 
 impl TerrainMesh {
+    /// Retain the exact mesh, normals and quadtree across camera/material edits.
+    pub(super) fn cached(recipe: &TerrainRecipe) -> std::sync::Arc<Self> {
+        static CACHE: crate::terrain_geometry_cache::TerrainGeometryCache<TerrainMesh> =
+            crate::terrain_geometry_cache::TerrainGeometryCache::new();
+        CACHE.get(recipe, || Self::new(recipe))
+    }
+
     pub(super) fn new(recipe: &TerrainRecipe) -> Self {
-        let field = recipe.generate();
+        let field = recipe.cached_heightfield();
         let n = TERRAIN_RESOLUTION;
         let step = 2.0 / (n - 1) as f32;
         let mut normals = Vec::with_capacity(n * n);

@@ -7,6 +7,79 @@ use crate::{
 };
 
 #[test]
+fn cached_mesh_matches_uncached_render_exactly() {
+    let scene = sample_scene(Landform::Mountain);
+    for preview in [true, false] {
+        let cached = Renderer::new(&scene, preview).rgb(64, 48);
+        let reference = Renderer::new(&scene, preview);
+        for (index, object) in scene.objects.iter().enumerate() {
+            if let Some(recipe) = &object.terrain {
+                assert!(
+                    reference.generated_meshes[index]
+                        .set(std::sync::Arc::new(TerrainMesh::new(recipe)))
+                        .is_ok()
+                );
+            }
+        }
+        assert_eq!(cached, reference.rgb(64, 48));
+    }
+}
+
+#[test]
+#[ignore = "manual five-mountain geometry rebuild benchmark"]
+fn benchmark_five_mountain_geometry_reuse() {
+    let recipes: Vec<_> = [33, 42, 93, 17, 39]
+        .into_iter()
+        .map(|seed| TerrainRecipe {
+            seed,
+            roughness: 0.63,
+            erosion: 5,
+            ..Default::default()
+        })
+        .collect();
+    let start = std::time::Instant::now();
+    for _ in 0..20 {
+        for recipe in &recipes {
+            std::hint::black_box(recipe.generate());
+        }
+    }
+    let uncached = start.elapsed();
+    for recipe in &recipes {
+        std::hint::black_box(recipe.cached_heightfield());
+    }
+    let start = std::time::Instant::now();
+    for _ in 0..20 {
+        for recipe in &recipes {
+            std::hint::black_box(recipe.cached_heightfield());
+        }
+    }
+    eprintln!(
+        "100 heightfield requests: rebuild {uncached:?}, warm cache {:?}",
+        start.elapsed()
+    );
+    let start = std::time::Instant::now();
+    for _ in 0..20 {
+        for recipe in &recipes {
+            std::hint::black_box(TerrainMesh::new(recipe));
+        }
+    }
+    let uncached = start.elapsed();
+    for recipe in &recipes {
+        std::hint::black_box(TerrainMesh::cached(recipe));
+    }
+    let start = std::time::Instant::now();
+    for _ in 0..20 {
+        for recipe in &recipes {
+            std::hint::black_box(TerrainMesh::cached(recipe));
+        }
+    }
+    eprintln!(
+        "100 mesh requests: rebuild {uncached:?}, warm cache {:?}",
+        start.elapsed()
+    );
+}
+
+#[test]
 fn quadtree_matches_all_cells_for_vertical_grazing_and_inside_rays() {
     let recipe = TerrainRecipe::default();
     let mesh = TerrainMesh::new(&recipe);

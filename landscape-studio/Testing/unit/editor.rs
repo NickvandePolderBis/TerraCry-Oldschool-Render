@@ -4,6 +4,23 @@ use super::*;
 use crate::scene::{Object, Shape};
 
 #[test]
+fn hidden_rendered_preview_stays_dirty_without_starting_workers() {
+    let ctx = Context::default();
+    let mut editor = Editor::new(&ctx);
+    for mode in [ViewMode::Wireframe, ViewMode::Heightmap] {
+        editor.mode = mode;
+        editor.preview_dirty = true;
+        editor.update_jobs(&ctx);
+        assert!(editor.preview_dirty);
+        assert!(editor.preview_job.is_none());
+    }
+    editor.mode = ViewMode::Rendered;
+    editor.update_jobs(&ctx);
+    assert!(!editor.preview_dirty);
+    assert!(editor.preview_job.is_some());
+}
+
+#[test]
 fn new_documents_start_on_a_flat_white_plane_with_an_editor_grid() {
     let ctx = Context::default();
     let mut editor = Editor::new(&ctx);

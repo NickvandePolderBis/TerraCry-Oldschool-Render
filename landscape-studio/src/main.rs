@@ -12,6 +12,7 @@ mod material_presets;
 mod render_style;
 mod scene;
 mod scene_templates;
+mod terrain_geometry_cache;
 
 use eframe::egui;
 use scene::Scene;
