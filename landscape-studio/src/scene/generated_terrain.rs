@@ -98,6 +98,13 @@ impl Default for TerrainRecipe {
 }
 
 impl TerrainRecipe {
+    /// Reuse unchanged heights across wireframe redraws and renderer instances.
+    pub(crate) fn cached_heightfield(&self) -> std::sync::Arc<HeightField> {
+        static CACHE: crate::terrain_geometry_cache::TerrainGeometryCache<HeightField> =
+            crate::terrain_geometry_cache::TerrainGeometryCache::new();
+        CACHE.get(self, || self.generate())
+    }
+
     pub fn valid(&self) -> bool {
         self.version == 1
             && (0.0..=1.0).contains(&self.roughness)

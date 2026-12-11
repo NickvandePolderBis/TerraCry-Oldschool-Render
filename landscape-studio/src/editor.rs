@@ -610,7 +610,9 @@ impl Editor {
                 Err(mpsc::TryRecvError::Empty) => {}
             }
         }
-        if self.preview_job.is_none() && self.preview_dirty {
+        // Keep edits pending while another view is visible. Ray tracing an unseen
+        // preview competes with wireframe navigation for CPU time.
+        if self.mode == ViewMode::Rendered && self.preview_job.is_none() && self.preview_dirty {
             self.preview_dirty = false;
             let scene = self.scene.clone();
             let distance = self.render_distance;
@@ -673,7 +675,7 @@ impl eframe::App for Editor {
         if let Some(action) = action {
             self.handle_action(ctx, action);
         }
-        if self.preview_dirty && self.preview_job.is_none() {
+        if self.mode == ViewMode::Rendered && self.preview_dirty && self.preview_job.is_none() {
             ctx.request_repaint();
         }
     }

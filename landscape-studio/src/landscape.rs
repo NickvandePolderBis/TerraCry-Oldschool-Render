@@ -139,7 +139,7 @@ pub struct Renderer<'a> {
     preview_grid: bool,
     preview: bool,
     objects: Vec<(usize, Shape, ObjectTransform)>,
-    generated_meshes: Vec<OnceLock<generated_terrain::TerrainMesh>>,
+    generated_meshes: Vec<OnceLock<std::sync::Arc<generated_terrain::TerrainMesh>>>,
 }
 
 impl<'a> Renderer<'a> {
@@ -472,7 +472,7 @@ impl<'a> Renderer<'a> {
         if object.shape == Shape::Terrain {
             let recipe = object.terrain.as_ref()?;
             let mesh = self.generated_meshes[index]
-                .get_or_init(|| generated_terrain::TerrainMesh::new(recipe));
+                .get_or_init(|| generated_terrain::TerrainMesh::cached(recipe));
             mesh.intersect(transform, origin, ray, limit)
         } else {
             object_hit(

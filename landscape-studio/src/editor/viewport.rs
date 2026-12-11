@@ -311,7 +311,7 @@ pub(super) fn object_lines(object: &Object, draw: impl Fn(Vec3, Vec3)) {
     match object.shape {
         Shape::Terrain => {
             if let Some(recipe) = &object.terrain {
-                let field = recipe.generate();
+                let field = recipe.cached_heightfield();
                 let segments = 32;
                 let vertex = |x: usize, z: usize| {
                     let x = -1.0 + 2.0 * x as f32 / segments as f32;
