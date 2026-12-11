@@ -6,6 +6,7 @@ TerraCry starts in `main.rs`, which embeds `../assets/terracry-icon.png` as the 
 - `scene.rs`: scene, object, material and environment settings and defaults.
 - `scene/terrain_detail.rs`: classic waves, rocky terrain and dune relief; add terrain profiles here.
 - `scene/generated_terrain.rs`: seeded diamond-square landform recipes and height generation.
+- `terrain_geometry_cache.rs`: bounded immutable terrain reuse keyed only by geometry inputs. Heightfields and ray meshes each retain up to 32 entries across camera/material edits; geometry edits select new entries. Wireframes use the shared heightfields, and hidden rendered previews are deferred until Rendered mode is active.
 - `landscape/generated_terrain.rs`: quadtree ray intersections and altitude/slope colors for landform objects.
 - `editor/generated_terrain.rs`: Terrain Lab creation and selected-landform controls.
 - `scene/document.rs`: scene file reading, writing and validation.

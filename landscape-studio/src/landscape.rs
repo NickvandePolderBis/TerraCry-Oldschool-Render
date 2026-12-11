@@ -969,7 +969,14 @@ fn object_hit(
         ));
     }
     if !matches!(shape, Shape::Sphere | Shape::Box | Shape::RectangularPrism) {
-        return shape_hit(shape, sides, square_profile, transform, local_origin, local_ray);
+        return shape_hit(
+            shape,
+            sides,
+            square_profile,
+            transform,
+            local_origin,
+            local_ray,
+        );
     }
     let (near, far) = match shape {
         Shape::Sphere => {

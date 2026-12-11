@@ -5,7 +5,10 @@
 //! cache retains at most 32 entries; active renderers keep their own Arc handles
 //! even after eviction. Nothing here is serialized into scene documents.
 use crate::scene::{Landform, TerrainRecipe};
-use std::{collections::VecDeque, sync::{Arc, Mutex}};
+use std::{
+    collections::VecDeque,
+    sync::{Arc, Mutex},
+};
 
 #[derive(PartialEq)]
 struct GeometryKey {
@@ -22,7 +25,9 @@ pub(crate) struct TerrainGeometryCache<T> {
 
 impl<T> TerrainGeometryCache<T> {
     pub(crate) const fn new() -> Self {
-        Self { entries: Mutex::new(VecDeque::new()) }
+        Self {
+            entries: Mutex::new(VecDeque::new()),
+        }
     }
 
     /// Keep a single build per key, including simultaneous preview/export use.
@@ -34,7 +39,10 @@ impl<T> TerrainGeometryCache<T> {
             roughness: recipe.roughness.to_bits(),
             erosion: recipe.erosion,
         };
-        let mut entries = self.entries.lock().unwrap_or_else(|error| error.into_inner());
+        let mut entries = self
+            .entries
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
         if let Some(index) = entries.iter().position(|(existing, _)| *existing == key) {
             let entry = entries.remove(index).unwrap();
             let value = Arc::clone(&entry.1);
